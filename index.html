@@ -3,203 +3,181 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AMC 8 Harvest - Math Farming Game</title>
+    <title>AMC 8 Harvest 3D</title>
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Tone.js for procedural sound effects -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <!-- Three.js (r128) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- Tone.js for synthesized sound effects -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.min.js"></script>
     <!-- Google Fonts -->
-    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <style>
-        body {
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
             font-family: 'Inter', sans-serif;
-            background: linear-gradient(135deg, #dcfce7 0%, #bae6fd 100%);
-            min-height: 100vh;
-            user-select: none;
-            -webkit-tap-highlight-color: transparent;
+            background: #bae6fd;
         }
         .font-game {
             font-family: 'Fredoka', sans-serif;
         }
-        /* Soil plot animations & styling */
-        .farm-plot {
-            background: linear-gradient(145deg, #8b5a2b, #6f4722);
-            box-shadow: inset 0 4px 8px rgba(0,0,0,0.35), 0 6px 0 #4a2e14, 0 10px 15px rgba(0,0,0,0.15);
-            transition: transform 0.15s ease, filter 0.15s ease;
+        #game-canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            cursor: grab;
+            touch-action: none;
         }
-        .farm-plot:hover {
-            transform: translateY(-2px);
-            filter: brightness(1.06);
+        #game-canvas:active {
+            cursor: grabbing;
         }
-        .farm-plot:active {
-            transform: translateY(3px);
-            box-shadow: inset 0 4px 8px rgba(0,0,0,0.4), 0 2px 0 #4a2e14;
-        }
-        .farm-plot.ready {
-            box-shadow: inset 0 0 12px rgba(250, 204, 21, 0.8), 0 6px 0 #4a2e14, 0 0 20px rgba(250, 204, 21, 0.6);
-            animation: pulseGlow 1.5s infinite alternate;
-        }
-        @keyframes pulseGlow {
-            from { filter: brightness(1); }
-            to { filter: brightness(1.18); }
-        }
-        @keyframes bounceCrop {
-            0%, 100% { transform: translateY(0) scale(1); }
-            50% { transform: translateY(-6px) scale(1.08); }
-        }
-        .crop-ready {
-            animation: bounceCrop 1.2s ease-in-out infinite;
-        }
-        /* Custom tactile buttons */
         .btn-tactile {
-            transition: all 0.1s ease;
+            transition: transform 0.08s ease, box-shadow 0.08s ease;
         }
         .btn-tactile:active {
-            transform: translateY(3px);
+            transform: translateY(2px);
+            box-shadow: none !important;
         }
-        .modal-backdrop {
-            backdrop-filter: blur(4px);
-            background-color: rgba(15, 23, 42, 0.55);
+        @keyframes fadeIn {
+            from { opacity: 0; transform: scale(0.95); }
+            to { opacity: 1; transform: scale(1); }
         }
-        /* Progress bar stripes */
-        .progress-stripe {
-            background-image: linear-gradient(
-                45deg,
-                rgba(255, 255, 255, 0.25) 25%,
-                transparent 25%,
-                transparent 50%,
-                rgba(255, 255, 255, 0.25) 50%,
-                rgba(255, 255, 255, 0.25) 75%,
-                transparent 75%,
-                transparent
-            );
-            background-size: 1rem 1rem;
+        .modal-pop {
+            animation: fadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
         }
     </style>
 </head>
-<body class="text-slate-800 flex flex-col items-center p-3 sm:p-6">
+<body class="text-slate-800 select-none">
 
-    <!-- Header / Resource Bar -->
-    <header class="w-full max-w-4xl bg-white/90 backdrop-blur rounded-3xl shadow-xl p-3 sm:p-4 mb-5 border-b-4 border-emerald-500 flex flex-wrap items-center justify-between gap-3">
-        <div class="flex items-center gap-3">
-            <div class="w-12 h-12 rounded-2xl bg-emerald-500 text-white flex items-center justify-center text-2xl shadow-md">
+    <!-- Fullscreen 3D Canvas -->
+    <canvas id="game-canvas"></canvas>
+
+    <!-- Floating Top HUD -->
+    <header class="fixed top-3 left-3 right-3 z-20 pointer-events-none flex flex-wrap items-start justify-between gap-2">
+        <!-- Title Badge -->
+        <div class="pointer-events-auto bg-white/90 backdrop-blur-md border-2 border-emerald-200 rounded-2xl px-3.5 py-2 shadow-lg flex items-center gap-2.5">
+            <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-400 to-green-600 flex items-center justify-center text-xl shadow">
                 🌾
             </div>
             <div>
-                <h1 class="font-game text-xl sm:text-2xl font-bold text-emerald-800 leading-tight">AMC 8 Harvest</h1>
-                <p class="text-xs sm:text-sm text-slate-500 font-medium">Solve math • Grow crops • Master the test</p>
+                <h1 class="font-game text-lg sm:text-xl font-bold text-emerald-800 leading-none">
+                    AMC 8 Harvest 3D
+                </h1>
+                <p class="text-[11px] text-emerald-600 font-medium hidden sm:block">
+                    WASD / Arrows to walk • Drag to look • Space/Click to farm
+                </p>
             </div>
         </div>
 
-        <!-- Live Stats -->
-        <div class="flex flex-wrap items-center gap-2 sm:gap-3">
-            <div class="bg-amber-50 border-2 border-amber-300 rounded-2xl px-3 py-1.5 flex items-center gap-2 shadow-sm">
-                <span class="text-lg">🪙</span>
-                <span id="coin-display" class="font-game font-bold text-amber-700 text-base sm:text-lg">25</span>
+        <!-- Stats Pills -->
+        <div class="pointer-events-auto flex flex-wrap items-center gap-1.5 sm:gap-2">
+            <button id="view-toggle-btn" class="bg-emerald-100/95 hover:bg-emerald-200 border-2 border-emerald-400 px-3 py-1.5 rounded-2xl text-xs sm:text-sm font-game font-bold text-emerald-900 shadow-sm transition" title="Switch Camera View">
+                👁️ 3rd Person
+            </button>
+            <div id="weather-badge" class="bg-amber-100/95 backdrop-blur border-2 border-amber-300 px-3 py-1.5 rounded-2xl text-xs sm:text-sm font-bold text-amber-800 shadow-sm">
+                ☀️ Sunny
             </div>
-            <div class="bg-sky-50 border-2 border-sky-300 rounded-2xl px-3 py-1.5 flex items-center gap-2 shadow-sm" title="Accuracy">
-                <span class="text-lg">🎯</span>
-                <span id="accuracy-display" class="font-game font-bold text-sky-700 text-base sm:text-lg">--%</span>
+            <div class="bg-amber-100/95 backdrop-blur border-2 border-amber-300 px-3 py-1.5 rounded-2xl flex items-center gap-1.5 shadow-sm">
+                <span class="text-sm sm:text-base">🪙</span>
+                <span id="coin-display" class="font-game text-sm sm:text-base font-bold text-amber-800">30</span>
             </div>
-            <div class="bg-orange-50 border-2 border-orange-300 rounded-2xl px-3 py-1.5 flex items-center gap-2 shadow-sm" title="Current Streak">
-                <span class="text-lg">🔥</span>
-                <span id="streak-display" class="font-game font-bold text-orange-600 text-base sm:text-lg">0</span>
+            <div class="bg-orange-100/95 backdrop-blur border-2 border-orange-300 px-3 py-1.5 rounded-2xl flex items-center gap-1.5 shadow-sm" title="Correct Answer Streak">
+                <span class="text-sm sm:text-base">🔥</span>
+                <span id="streak-display" class="font-game text-sm sm:text-base font-bold text-orange-800">0</span>
             </div>
-            <button id="sound-toggle" class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 border-2 border-slate-300 text-lg transition" title="Toggle Sound">
+            <div class="bg-indigo-100/95 backdrop-blur border-2 border-indigo-300 px-3 py-1.5 rounded-2xl flex items-center gap-1.5 shadow-sm" title="AMC 8 Accuracy">
+                <span class="text-sm sm:text-base">🎯</span>
+                <span id="accuracy-display" class="font-game text-sm sm:text-base font-bold text-indigo-800">--%</span>
+            </div>
+            <button id="stats-toggle-btn" class="bg-white/95 hover:bg-indigo-50 border-2 border-indigo-300 px-2.5 py-1.5 rounded-2xl text-xs sm:text-sm font-game font-bold text-indigo-700 shadow-sm transition" title="Topic Mastery">
+                📊 Stats
+            </button>
+            <button id="sound-toggle" class="bg-white/95 hover:bg-slate-100 border-2 border-slate-300 w-9 h-9 rounded-2xl flex items-center justify-center text-base shadow-sm transition" title="Toggle Sound">
                 🔊
             </button>
         </div>
     </header>
 
-    <!-- Main Game Container -->
-    <main class="w-full max-w-4xl grid grid-cols-1 lg:grid-cols-3 gap-5">
+    <!-- Collapsible Topic Mastery Panel -->
+    <div id="stats-panel" class="hidden fixed top-16 right-3 z-20 w-64 bg-white/95 backdrop-blur-md border-2 border-indigo-200 rounded-2xl p-4 shadow-xl">
+        <div class="flex items-center justify-between mb-2.5">
+            <h2 class="font-game text-base font-bold text-indigo-900">📊 Topic Mastery</h2>
+            <button id="stats-close-btn" class="text-slate-400 hover:text-slate-700 font-bold text-lg leading-none">×</button>
+        </div>
+        <div id="topic-stats" class="flex flex-col gap-2 text-xs"></div>
+    </div>
 
-        <!-- Left / Center: Farm Grid -->
-        <section class="lg:col-span-2 bg-emerald-100/80 border-4 border-emerald-400 rounded-3xl p-4 sm:p-6 shadow-xl flex flex-col">
-            <div class="flex items-center justify-between mb-4">
-                <h2 class="font-game text-lg sm:text-xl font-bold text-emerald-900 flex items-center gap-2">
-                    <span>🏡</span> Your Farm Field
-                </h2>
-                <span id="active-tool-badge" class="text-xs sm:text-sm font-bold px-3 py-1 rounded-full bg-white text-emerald-700 border border-emerald-300 shadow-sm">
-                    Selected: 🥕 Carrot
-                </span>
-            </div>
+    <!-- Floating Seed Dock & Action Buttons (Bottom Center) -->
+    <footer class="fixed bottom-3 left-3 right-3 z-20 pointer-events-none flex flex-col items-center gap-2">
+        <!-- Action Buttons Row -->
+        <div class="pointer-events-auto flex flex-wrap items-center justify-center gap-2">
+            <button id="water-all-btn" class="btn-tactile font-game bg-sky-500 hover:bg-sky-600 text-white font-bold px-3.5 py-2 rounded-2xl shadow-[0_3px_0_#0369a1] flex items-center gap-1.5 text-xs sm:text-sm">
+                <span>💧</span> Water All
+            </button>
+            <button id="practice-btn" class="btn-tactile font-game bg-indigo-500 hover:bg-indigo-600 text-white font-bold px-3.5 py-2 rounded-2xl shadow-[0_3px_0_#3730a3] flex items-center gap-1.5 text-xs sm:text-sm">
+                <span>📚</span> Study Bonus (+15 🪙)
+            </button>
+            <button id="fertilize-all-btn" class="btn-tactile font-game bg-amber-500 hover:bg-amber-600 text-white font-bold px-3.5 py-2 rounded-2xl shadow-[0_3px_0_#b45309] flex items-center gap-1.5 text-xs sm:text-sm">
+                <span>⚡</span> Fast-Grow Quiz
+            </button>
+        </div>
 
-            <!-- 3x3 Farm Plots Grid -->
-            <div id="farm-grid" class="grid grid-cols-3 gap-3 sm:gap-5 flex-1">
-                <!-- Plots dynamically generated by JS -->
-            </div>
+        <!-- Horizontal Seed Market Bar -->
+        <div id="seed-shop" class="pointer-events-auto bg-white/90 backdrop-blur-md border-2 border-amber-200 rounded-2xl p-1.5 shadow-xl flex items-center gap-1.5 overflow-x-auto max-w-full">
+            <!-- Seed buttons injected by JS -->
+        </div>
+    </footer>
 
-            <div class="mt-5 flex flex-wrap items-center justify-center gap-3">
-                <button id="practice-btn" class="btn-tactile font-game bg-indigo-500 hover:bg-indigo-600 text-white font-bold px-5 py-2.5 rounded-2xl shadow-[0_4px_0_#3730a3] flex items-center gap-2">
-                    <span>📚</span> Study Bonus Quiz (+15 🪙)
-                </button>
-                <button id="fertilize-all-btn" class="btn-tactile font-game bg-amber-500 hover:bg-amber-600 text-white font-bold px-5 py-2.5 rounded-2xl shadow-[0_4px_0_#b45309] flex items-center gap-2">
-                    <span>⚡</span> Fast-Grow Quiz (Speed Boost)
-                </button>
-            </div>
-        </section>
+    <!-- On-Screen Touch D-Pad (Mobile / Tablet) -->
+    <div id="mobile-dpad" class="fixed bottom-28 left-3 z-20 flex flex-col items-center gap-1 sm:hidden select-none">
+        <button data-dir="up" class="dpad-btn w-10 h-10 rounded-xl bg-white/80 backdrop-blur border-2 border-emerald-300 font-bold text-emerald-800 shadow active:bg-emerald-100">▲</button>
+        <div class="flex gap-1">
+            <button data-dir="left" class="dpad-btn w-10 h-10 rounded-xl bg-white/80 backdrop-blur border-2 border-emerald-300 font-bold text-emerald-800 shadow active:bg-emerald-100">◀</button>
+            <button data-dir="action" class="dpad-btn w-10 h-10 rounded-xl bg-amber-400/90 border-2 border-amber-500 font-bold text-amber-950 shadow active:bg-amber-300 text-sm">🌱</button>
+            <button data-dir="right" class="dpad-btn w-10 h-10 rounded-xl bg-white/80 backdrop-blur border-2 border-emerald-300 font-bold text-emerald-800 shadow active:bg-emerald-100">▶</button>
+        </div>
+        <button data-dir="down" class="dpad-btn w-10 h-10 rounded-xl bg-white/80 backdrop-blur border-2 border-emerald-300 font-bold text-emerald-800 shadow active:bg-emerald-100">▼</button>
+    </div>
 
-        <!-- Right: Seed Shop & Study Guide -->
-        <aside class="flex flex-col gap-5">
-            <!-- Seed Shop -->
-            <div class="bg-white/95 border-4 border-amber-300 rounded-3xl p-4 shadow-xl">
-                <h2 class="font-game text-lg font-bold text-amber-800 mb-3 flex items-center gap-2">
-                    <span>🏪</span> Seed Market
-                </h2>
-                <div id="seed-shop" class="flex flex-col gap-2.5">
-                    <!-- Seeds generated by JS -->
-                </div>
-            </div>
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2 pointer-events-none"></div>
 
-            <!-- Topic Mastery Card -->
-            <div class="bg-white/95 border-4 border-sky-300 rounded-3xl p-4 shadow-xl">
-                <h2 class="font-game text-lg font-bold text-sky-800 mb-3 flex items-center gap-2">
-                    <span>📊</span> Topic Mastery
-                </h2>
-                <div id="topic-stats" class="flex flex-col gap-2 text-sm">
-                    <!-- Populated by JS -->
-                </div>
-            </div>
-        </aside>
-    </main>
-
-    <!-- Toast Notification Container (replaces alert()) -->
-    <div id="toast-container" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 items-center pointer-events-none w-[90%] max-w-md"></div>
-
-    <!-- AMC 8 Quiz Modal -->
-    <div id="quiz-modal" class="fixed inset-0 z-40 hidden items-center justify-center p-4 modal-backdrop">
-        <div class="bg-white w-full max-w-xl rounded-3xl shadow-2xl border-4 border-indigo-400 overflow-hidden transform transition-all">
-            <!-- Modal Header -->
-            <div class="bg-indigo-600 text-white px-5 py-3 flex items-center justify-between">
+    <!-- Quiz Modal -->
+    <div id="quiz-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-40 hidden items-center justify-center p-4">
+        <div class="modal-pop bg-white rounded-3xl max-w-lg w-full border-4 border-indigo-400 shadow-2xl overflow-hidden">
+            <div class="bg-gradient-to-r from-indigo-600 to-purple-600 px-5 py-3.5 flex items-center justify-between text-white">
                 <div class="flex items-center gap-2">
-                    <span class="text-xl">🧠</span>
-                    <span id="quiz-topic-badge" class="font-game font-bold text-sm uppercase tracking-wider bg-indigo-800/70 px-3 py-1 rounded-full">Number Theory</span>
+                    <span id="quiz-topic-badge" class="text-xs font-bold uppercase tracking-wider bg-white/20 px-2.5 py-1 rounded-full">
+                        Algebra
+                    </span>
+                    <span id="quiz-reward-label" class="font-game text-sm sm:text-base font-bold">
+                        Study Bonus
+                    </span>
                 </div>
-                <span id="quiz-purpose-badge" class="text-xs font-semibold bg-amber-400 text-amber-950 px-2.5 py-1 rounded-full">Harvest Bonus</span>
+                <button id="quiz-close-btn" class="text-white/80 hover:text-white text-xl font-bold leading-none px-1" title="Close">
+                    ×
+                </button>
             </div>
 
-            <!-- Question Body -->
             <div class="p-5 sm:p-6">
                 <p id="quiz-question" class="text-base sm:text-lg font-semibold text-slate-800 leading-relaxed mb-5">
-                    Loading AMC 8 question...
+                    Question loads here...
                 </p>
 
-                <!-- Choices Grid -->
-                <div id="quiz-choices" class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
-                    <!-- Choice buttons injected by JS -->
-                </div>
+                <div id="quiz-choices" class="flex flex-col gap-2.5"></div>
 
-                <!-- Feedback & Explanation Box -->
-                <div id="quiz-feedback" class="hidden rounded-2xl p-4 border-2 mb-4">
-                    <div id="quiz-feedback-title" class="font-game font-bold text-base mb-1"></div>
-                    <p id="quiz-explanation" class="text-sm text-slate-700 leading-relaxed"></p>
-                </div>
-
-                <!-- Action Button -->
-                <div class="flex justify-end">
-                    <button id="quiz-continue-btn" class="hidden btn-tactile font-game bg-emerald-500 hover:bg-emerald-600 text-white font-bold px-6 py-2.5 rounded-2xl shadow-[0_4px_0_#047857]">
-                        Continue Farming →
+                <!-- Feedback Box -->
+                <div id="quiz-feedback" class="hidden mt-4 p-3.5 rounded-2xl border-2 text-sm leading-relaxed">
+                    <p id="quiz-feedback-title" class="font-game font-bold text-base mb-1"></p>
+                    <p id="quiz-feedback-exp" class="text-slate-700"></p>
+                    <button id="quiz-continue-btn" class="mt-3 w-full btn-tactile font-game bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-2.5 rounded-xl shadow-[0_3px_0_#047857]">
+                        Continue
                     </button>
                 </div>
             </div>
@@ -208,13 +186,13 @@
 
     <script>
         /* =========================================================
-           SOUND ENGINE (Tone.js Procedural Audio)
+           SOUND EFFECTS (Tone.js)
            ========================================================= */
         let soundEnabled = true;
         let synth = null;
 
         function ensureAudio() {
-            if (!soundEnabled) return false;
+            if (!soundEnabled || typeof Tone === 'undefined') return null;
             try {
                 if (Tone.context.state !== 'running') {
                     Tone.start();
@@ -223,135 +201,72 @@
                     synth = new Tone.PolySynth(Tone.Synth).toDestination();
                     synth.volume.value = -8;
                 }
-                return true;
+                return synth;
             } catch (e) {
-                return false;
+                return null;
             }
         }
 
         function playSound(type) {
-            if (!ensureAudio()) return;
+            const s = ensureAudio();
+            if (!s) return;
             const now = Tone.now();
             if (type === 'plant') {
-                synth.triggerAttackRelease('C4', '16n', now);
-                synth.triggerAttackRelease('E4', '16n', now + 0.06);
+                s.triggerAttackRelease('C4', '16n', now);
+                s.triggerAttackRelease('E4', '16n', now + 0.06);
             } else if (type === 'harvest') {
-                synth.triggerAttackRelease('E5', '16n', now);
-                synth.triggerAttackRelease('G5', '16n', now + 0.07);
-                synth.triggerAttackRelease('C6', '8n', now + 0.14);
+                s.triggerAttackRelease('E5', '16n', now);
+                s.triggerAttackRelease('G5', '16n', now + 0.06);
+                s.triggerAttackRelease('C6', '8n', now + 0.12);
             } else if (type === 'correct') {
-                synth.triggerAttackRelease(['C5', 'E5', 'G5'], '8n', now);
+                s.triggerAttackRelease('C5', '16n', now);
+                s.triggerAttackRelease('E5', '16n', now + 0.07);
+                s.triggerAttackRelease('G5', '8n', now + 0.14);
             } else if (type === 'wrong') {
-                synth.triggerAttackRelease(['D3', 'C3'], '8n', now);
+                s.triggerAttackRelease('E3', '8n', now);
+                s.triggerAttackRelease('C3', '4n', now + 0.1);
             } else if (type === 'boost') {
-                synth.triggerAttackRelease('G4', '16n', now);
-                synth.triggerAttackRelease('B4', '16n', now + 0.05);
-                synth.triggerAttackRelease('D5', '16n', now + 0.10);
-                synth.triggerAttackRelease('G5', '8n', now + 0.15);
+                s.triggerAttackRelease('G4', '16n', now);
+                s.triggerAttackRelease('B4', '16n', now + 0.05);
+                s.triggerAttackRelease('D5', '16n', now + 0.10);
+                s.triggerAttackRelease('G5', '8n', now + 0.15);
+            } else if (type === 'water') {
+                s.triggerAttackRelease('A4', '32n', now);
+                s.triggerAttackRelease('D5', '16n', now + 0.05);
             }
         }
 
         /* =========================================================
-           AMC 8 QUESTION BANK (Style & Difficulty Match)
+           AMC 8 QUESTION BANK
            ========================================================= */
         const QUESTION_BANK = [
             {
                 topic: "Algebra",
-                q: "Maya has 3 times as many apples as oranges. If she has 24 pieces of fruit in total, how many apples does she have?",
-                choices: ["6", "12", "18", "20", "21"],
-                answer: 2,
-                exp: "Let oranges = x. Then apples = 3x. Together x + 3x = 4x = 24, so x = 6 oranges and 3(6) = 18 apples."
+                q: "Maya has 3 times as many apples as Ben. Together they have 36 apples. How many apples does Maya have?",
+                choices: ["9", "12", "18", "24", "27"],
+                answer: 4,
+                exp: "Let Ben have x apples. Then Maya has 3x apples. x + 3x = 36 → 4x = 36 → x = 9. Maya has 3 × 9 = 27 apples."
             },
             {
                 topic: "Number Theory",
-                q: "What is the units digit of 7⁴ + 3²?",
-                choices: ["0", "2", "4", "6", "8"],
+                q: "What is the units digit of 7⁴?",
+                choices: ["1", "3", "7", "9", "0"],
                 answer: 0,
-                exp: "Powers of 7 cycle units digits: 7, 9, 3, 1. So 7⁴ ends in 1. Since 3² = 9, the sum ends in 1 + 9 = 10, so the units digit is 0."
+                exp: "7¹ = 7, 7² = 49 (ends in 9), 7³ ends in 9×7=63 (3), and 7⁴ ends in 3×7=21 (1)."
             },
             {
                 topic: "Geometry",
-                q: "A rectangle has a perimeter of 30 cm and a length that is twice its width. What is its area in square cm?",
-                choices: ["25", "40", "50", "60", "100"],
+                q: "A rectangle has a perimeter of 28 cm and a length of 9 cm. What is its area in square cm?",
+                choices: ["27", "36", "45", "54", "81"],
                 answer: 2,
-                exp: "Perimeter = 2(L + W) = 30, so L + W = 15. With L = 2W, we get 3W = 15 → W = 5 and L = 10. Area = 10 × 5 = 50."
+                exp: "Perimeter = 2(l + w) = 28 → l + w = 14. Since l = 9, w = 5. Area = 9 × 5 = 45 sq cm."
             },
             {
                 topic: "Combinatorics",
-                q: "How many different 2-digit numbers can be formed using the digits 1, 2, 3, and 4 if digits cannot be repeated?",
-                choices: ["6", "8", "12", "16", "24"],
-                answer: 2,
-                exp: "There are 4 choices for the tens digit and 3 remaining choices for the units digit. 4 × 3 = 12 numbers."
-            },
-            {
-                topic: "Number Theory",
-                q: "What is the smallest positive integer that is divisible by 4, 6, and 9?",
-                choices: ["18", "24", "36", "48", "72"],
-                answer: 2,
-                exp: "We want LCM(4, 6, 9). Prime factorizations: 4=2², 6=2×3, 9=3². LCM = 2² × 3² = 4 × 9 = 36."
-            },
-            {
-                topic: "Algebra",
-                q: "The average (mean) of five numbers is 14. If four of the numbers are 10, 12, 15, and 18, what is the fifth number?",
-                choices: ["13", "14", "15", "16", "17"],
-                answer: 2,
-                exp: "The total sum must be 5 × 14 = 70. The sum of the four known numbers is 10+12+15+18 = 55. So the fifth number is 70 - 55 = 15."
-            },
-            {
-                topic: "Geometry",
-                q: "Two angles of a triangle measure 35° and 75°. What is the measure of the third angle?",
-                choices: ["50°", "60°", "70°", "80°", "90°"],
-                answer: 2,
-                exp: "The interior angles of a triangle always sum to 180°. Third angle = 180° - (35° + 75°) = 180° - 110° = 70°."
-            },
-            {
-                topic: "Combinatorics",
-                q: "A bag contains 3 red marbles, 4 blue marbles, and 5 green marbles. If you pick one marble at random, what is the probability it is NOT blue?",
-                choices: ["1/3", "1/2", "2/3", "3/4", "5/12"],
-                answer: 2,
-                exp: "Total marbles = 3 + 4 + 5 = 12. Not blue = 3 + 5 = 8 marbles. Probability = 8/12 = 2/3."
-            },
-            {
-                topic: "Number Theory",
-                q: "How many prime numbers are strictly between 10 and 30?",
-                choices: ["4", "5", "6", "7", "8"],
-                answer: 2,
-                exp: "The primes between 10 and 30 are: 11, 13, 17, 19, 23, and 29. That is 6 prime numbers."
-            },
-            {
-                topic: "Algebra",
-                q: "A shirt originally costs $40. It is on sale for 25% off. What is the sale price?",
-                choices: ["$10", "$20", "$25", "$30", "$35"],
+                q: "How many two-digit positive integers have both digits odd?",
+                choices: ["16", "20", "24", "25", "45"],
                 answer: 3,
-                exp: "25% of $40 is 1/4 × 40 = $10 off. So the sale price is $40 - $10 = $30."
-            },
-            {
-                topic: "Geometry",
-                q: "What is the area of a triangle with a base of 10 cm and a height of 7 cm?",
-                choices: ["17", "30", "35", "70", "140"],
-                answer: 2,
-                exp: "Area = (1/2) × base × height = (1/2) × 10 × 7 = 35 sq cm."
-            },
-            {
-                topic: "Combinatorics",
-                q: "If 5 friends each shake hands with every other friend exactly once, how many total handshakes occur?",
-                choices: ["8", "10", "12", "15", "20"],
-                answer: 1,
-                exp: "Each of the 5 friends shakes 4 hands, and dividing by 2 avoids double-counting: (5 × 4) / 2 = 10 handshakes."
-            },
-            {
-                topic: "Number Theory",
-                q: "What is the value of 1 + 2 + 3 + ... + 19 + 20?",
-                choices: ["190", "200", "210", "220", "240"],
-                answer: 2,
-                exp: "Using Gauss's formula n(n+1)/2: 20 × 21 / 2 = 10 × 21 = 210."
-            },
-            {
-                topic: "Algebra",
-                q: "A train travels 120 miles in 2 hours. At the same constant speed, how many miles will it travel in 3.5 hours?",
-                choices: ["180", "195", "200", "210", "240"],
-                answer: 3,
-                exp: "Speed = 120 / 2 = 60 mph. Distance in 3.5 hours = 60 × 3.5 = 210 miles."
+                exp: "Odd digits are {1, 3, 5, 7, 9} (5 choices). For the tens digit: 5 choices. For the ones digit: 5 choices. 5 × 5 = 25."
             },
             {
                 topic: "Geometry",
@@ -359,6 +274,90 @@
                 choices: ["9", "18", "27", "36", "81"],
                 answer: 2,
                 exp: "A cube has 6 identical square faces. Each face has area 54 / 6 = 9 sq in, so side length s = 3. Volume = 3³ = 27."
+            },
+            {
+                topic: "Algebra",
+                q: "If 2x + 7 = 19, what is the value of 5x - 3?",
+                choices: ["24", "27", "30", "33", "37"],
+                answer: 1,
+                exp: "Subtract 7 from both sides: 2x = 12, so x = 6. Then 5(6) - 3 = 30 - 3 = 27."
+            },
+            {
+                topic: "Number Theory",
+                q: "What is the greatest common factor (GCF) of 48 and 72?",
+                choices: ["8", "12", "16", "24", "36"],
+                answer: 3,
+                exp: "48 = 2⁴ × 3 and 72 = 2³ × 3². Taking the lowest powers gives GCF = 2³ × 3 = 8 × 3 = 24."
+            },
+            {
+                topic: "Geometry",
+                q: "A circle has a radius of 5 cm. Using π ≈ 3.14, what is its approximate circumference?",
+                choices: ["15.7 cm", "25.0 cm", "31.4 cm", "62.8 cm", "78.5 cm"],
+                answer: 2,
+                exp: "Circumference C = 2πr = 2 × 3.14 × 5 = 10 × 3.14 = 31.4 cm."
+            },
+            {
+                topic: "Combinatorics",
+                q: "How many distinct ways can the letters in the word 'CAT' be arranged?",
+                choices: ["3", "4", "6", "9", "12"],
+                answer: 2,
+                exp: "There are 3 choices for the first letter, 2 for the second, and 1 for the third: 3! = 3 × 2 × 1 = 6."
+            },
+            {
+                topic: "Algebra",
+                q: "Leo reads 1/4 of a book on Monday and 1/3 of the book on Tuesday. What fraction of the book is left?",
+                choices: ["1/12", "5/12", "1/2", "7/12", "2/3"],
+                answer: 1,
+                exp: "1/4 + 1/3 = 3/12 + 4/12 = 7/12 read. So 1 - 7/12 = 5/12 of the book remains."
+            },
+            {
+                topic: "Number Theory",
+                q: "What is the remainder when 2026 is divided by 9?",
+                choices: ["0", "1", "2", "4", "7"],
+                answer: 1,
+                exp: "A number's remainder mod 9 equals the sum of its digits mod 9. 2 + 0 + 2 + 6 = 10, and 10 ÷ 9 leaves remainder 1."
+            },
+            {
+                topic: "Geometry",
+                q: "A right triangle has legs of length 6 and 8. What is the length of the hypotenuse?",
+                choices: ["9", "10", "12", "14", "15"],
+                answer: 1,
+                exp: "By the Pythagorean Theorem: 6² + 8² = 36 + 64 = 100 = c², so c = √100 = 10."
+            },
+            {
+                topic: "Combinatorics",
+                q: "You flip a fair coin 3 times. What is the probability of getting all 3 heads?",
+                choices: ["1/2", "1/3", "1/4", "1/6", "1/8"],
+                answer: 4,
+                exp: "Each flip is independent with probability 1/2 of heads. (1/2) × (1/2) × (1/2) = 1/8."
+            },
+            {
+                topic: "Algebra",
+                q: "The ratio of dogs to cats at a shelter is 3:5. If there are 40 animals in total, how many are cats?",
+                choices: ["15", "20", "24", "25", "30"],
+                answer: 3,
+                exp: "Total parts = 3 + 5 = 8. Each part = 40 ÷ 8 = 5 animals. Cats = 5 × 5 = 25."
+            },
+            {
+                topic: "Number Theory",
+                q: "How many positive divisors does the number 12 have?",
+                choices: ["4", "5", "6", "7", "8"],
+                answer: 2,
+                exp: "The positive divisors of 12 are 1, 2, 3, 4, 6, and 12 — a total of 6 divisors."
+            },
+            {
+                topic: "Geometry",
+                q: "What is the sum of the interior angles of a regular pentagon?",
+                choices: ["360°", "450°", "540°", "600°", "720°"],
+                answer: 2,
+                exp: "Formula: (n - 2) × 180°. For a pentagon (n = 5): (5 - 2) × 180° = 3 × 180° = 540°."
+            },
+            {
+                topic: "Combinatorics",
+                q: "A pizza shop offers 4 toppings. How many different 2-topping pizzas can you order?",
+                choices: ["4", "6", "8", "12", "16"],
+                answer: 1,
+                exp: "Order doesn't matter, so C(4, 2) = (4 × 3) / 2 = 6 different 2-topping pizzas."
             }
         ];
 
@@ -366,50 +365,683 @@
            CROPS & GAME STATE
            ========================================================= */
         const CROPS = {
-            carrot: { id: 'carrot', name: 'Carrot', emoji: '🥕', cost: 5, sell: 12, growSec: 8, color: 'orange' },
-            corn: { id: 'corn', name: 'Golden Corn', emoji: '🌽', cost: 12, sell: 28, growSec: 15, color: 'yellow' },
-            strawberry: { id: 'strawberry', name: 'Berry', emoji: '🍓', cost: 22, sell: 50, growSec: 22, color: 'rose' },
-            pumpkin: { id: 'pumpkin', name: 'Pumpkin', emoji: '🎃', cost: 35, sell: 85, growSec: 32, color: 'amber' }
+            carrot: { id: 'carrot', name: 'Carrot', emoji: '🥕', cost: 5, sell: 12, growSec: 8, hex: 0xf97316 },
+            corn: { id: 'corn', name: 'Corn', emoji: '🌽', cost: 12, sell: 28, growSec: 15, hex: 0xfacc15 },
+            strawberry: { id: 'strawberry', name: 'Berry', emoji: '🍓', cost: 22, sell: 50, growSec: 22, hex: 0xf43f5e },
+            sunflower: { id: 'sunflower', name: 'Sunflower', emoji: '🌻', cost: 28, sell: 66, growSec: 26, hex: 0xeab308 },
+            pumpkin: { id: 'pumpkin', name: 'Pumpkin', emoji: '🎃', cost: 35, sell: 85, growSec: 32, hex: 0xea580c },
+            watermelon: { id: 'watermelon', name: 'Melon', emoji: '🍉', cost: 50, sell: 125, growSec: 40, hex: 0x16a34a }
         };
 
+        const WEATHERS = [
+            { id: 'sunny', label: '☀️ Sunny', speedMult: 1, sky: 0x93c5fd, className: 'bg-amber-100/95 text-amber-800 border-amber-300' },
+            { id: 'rainy', label: '🌧️ Rainy (Auto-Water!)', speedMult: 1.15, sky: 0x64748b, className: 'bg-sky-100/95 text-sky-800 border-sky-300' },
+            { id: 'breezy', label: '🍃 Breezy (+25%)', speedMult: 1.25, sky: 0x7dd3fc, className: 'bg-emerald-100/95 text-emerald-800 border-emerald-300' }
+        ];
+
         const state = {
-            coins: 25,
+            coins: 30,
             selectedSeed: 'carrot',
             streak: 0,
             correct: 0,
             attempted: 0,
+            weather: WEATHERS[0],
             topics: {
                 'Algebra': { c: 0, t: 0 },
                 'Number Theory': { c: 0, t: 0 },
                 'Geometry': { c: 0, t: 0 },
                 'Combinatorics': { c: 0, t: 0 }
             },
-            plots: Array.from({ length: 9 }, () => ({ crop: null, plantedAt: 0, duration: 0 })),
+            plots: Array.from({ length: 16 }, () => ({ crop: null, elapsed: 0, duration: 0, watered: false })),
             currentQuizCallback: null,
             activeQuestion: null,
             quizLocked: false
         };
 
         /* =========================================================
-           UI RENDERING & UPDATES
+           THREE.JS 3D WORLD
+           ========================================================= */
+        let scene, camera, renderer, raycaster, pointer;
+        const plotMeshes = [];
+        const plotObjects = []; // { group, soilMesh, cropGroup, dropIcon, haloMesh }
+        const clouds = [];
+
+        // Playable farmer character state
+        let playerGroup, leftLeg, rightLeg, leftArm, rightArm;
+        const playerPos = { x: 0, z: 4.9 };
+        let playerFacing = Math.PI;
+        let walkCycle = 0;
+        let isFirstPerson = false;
+        let fpPitch = -0.15;
+        const keys = { w: false, a: false, s: false, d: false, up: false, down: false, left: false, right: false };
+
+        // Orbit camera state
+        let camTheta = Math.PI / 4;
+        let camPhi = 0.85;
+        let camRadius = 17;
+        let isDragging = false;
+        let dragMoved = false;
+        let prevX = 0, prevY = 0;
+
+        function init3D() {
+            const canvas = document.getElementById('game-canvas');
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(state.weather.sky);
+            scene.fog = new THREE.Fog(state.weather.sky, 28, 65);
+
+            camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+            updateCameraPosition();
+
+            renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+            raycaster = new THREE.Raycaster();
+            pointer = new THREE.Vector2();
+
+            // Lighting
+            const hemi = new THREE.HemisphereLight(0xffffff, 0x4ade80, 0.8);
+            scene.add(hemi);
+
+            const sun = new THREE.DirectionalLight(0xfffbeb, 0.95);
+            sun.position.set(12, 18, 10);
+            sun.castShadow = true;
+            sun.shadow.mapSize.width = 1024;
+            sun.shadow.mapSize.height = 1024;
+            sun.shadow.camera.near = 2;
+            sun.shadow.camera.far = 45;
+            const d = 14;
+            sun.shadow.camera.left = -d;
+            sun.shadow.camera.right = d;
+            sun.shadow.camera.top = d;
+            sun.shadow.camera.bottom = -d;
+            scene.add(sun);
+
+            // Floating Grass Island
+            const island = new THREE.Mesh(
+                new THREE.BoxGeometry(14, 1.4, 14),
+                new THREE.MeshStandardMaterial({ color: 0x4ade80, roughness: 0.9 })
+            );
+            island.position.y = -0.7;
+            island.receiveShadow = true;
+            scene.add(island);
+
+            const dirtBase = new THREE.Mesh(
+                new THREE.BoxGeometry(13.6, 1.6, 13.6),
+                new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 1 })
+            );
+            dirtBase.position.y = -2.2;
+            scene.add(dirtBase);
+
+            // Cute Red Barn on the back-left corner
+            buildBarn(-4.8, 0, -4.8);
+            // Simple wooden trees on the corners
+            buildTree(4.9, 0, -4.9);
+            buildTree(5.2, 0, -2.5);
+            // Fence posts around the perimeter
+            buildFence();
+            // Floating fluffy clouds
+            buildClouds();
+            // Playable 3D Farmer
+            buildPlayer();
+
+            // 4x4 Raised Farm Plots
+            const spacing = 2.05;
+            const offset = -1.5 * spacing;
+
+            for (let row = 0; row < 4; row++) {
+                for (let col = 0; col < 4; col++) {
+                    const idx = row * 4 + col;
+                    const x = offset + col * spacing;
+                    const z = offset + row * spacing + 0.6;
+
+                    const group = new THREE.Group();
+                    group.position.set(x, 0, z);
+
+                    // Wooden raised frame
+                    const frame = new THREE.Mesh(
+                        new THREE.BoxGeometry(1.82, 0.28, 1.82),
+                        new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.85 })
+                    );
+                    frame.position.y = 0.14;
+                    frame.castShadow = true;
+                    frame.receiveShadow = true;
+                    group.add(frame);
+
+                    // Interactive Soil Mesh
+                    const soilMesh = new THREE.Mesh(
+                        new THREE.BoxGeometry(1.62, 0.22, 1.62),
+                        new THREE.MeshStandardMaterial({ color: 0x9a6335, roughness: 1 })
+                    );
+                    soilMesh.position.y = 0.21;
+                    soilMesh.receiveShadow = true;
+                    soilMesh.userData = { plotIndex: idx };
+                    group.add(soilMesh);
+                    plotMeshes.push(soilMesh);
+
+                    // Ready glow halo ring
+                    const haloMesh = new THREE.Mesh(
+                        new THREE.RingGeometry(0.75, 0.92, 24),
+                        new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
+                    );
+                    haloMesh.rotation.x = -Math.PI / 2;
+                    haloMesh.position.y = 0.34;
+                    haloMesh.visible = false;
+                    group.add(haloMesh);
+
+                    // Floating blue water droplet indicator
+                    const dropIcon = new THREE.Mesh(
+                        new THREE.ConeGeometry(0.14, 0.34, 10),
+                        new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.3 })
+                    );
+                    dropIcon.position.set(0.55, 0.95, 0.55);
+                    dropIcon.visible = false;
+                    group.add(dropIcon);
+
+                    // Container for dynamic 3D crop model
+                    const cropGroup = new THREE.Group();
+                    cropGroup.position.y = 0.32;
+                    group.add(cropGroup);
+
+                    scene.add(group);
+                    plotObjects.push({ group, soilMesh, cropGroup, dropIcon, haloMesh, builtCropId: null });
+                }
+            }
+
+            // Events
+            canvas.addEventListener('pointerdown', onPointerDown);
+            window.addEventListener('pointermove', onPointerMove);
+            window.addEventListener('pointerup', onPointerUp);
+            canvas.addEventListener('wheel', onWheel, { passive: true });
+            window.addEventListener('resize', onResize);
+            window.addEventListener('keydown', onKeyDown);
+            window.addEventListener('keyup', onKeyUp);
+            bindMobileDpad();
+
+            const viewBtn = document.getElementById('view-toggle-btn');
+            if (viewBtn) {
+                viewBtn.onclick = () => {
+                    isFirstPerson = !isFirstPerson;
+                    viewBtn.textContent = isFirstPerson ? '👁️ 1st Person' : '👁️ 3rd Person';
+                    if (playerGroup) {
+                        playerGroup.visible = !isFirstPerson;
+                    }
+                    updateCameraPosition();
+                    showToast(
+                        isFirstPerson ? 'First-person view enabled! Drag to look around.' : 'Switched back to 3rd-person orbit view.',
+                        'info'
+                    );
+                };
+            }
+        }
+
+        function buildPlayer() {
+            playerGroup = new THREE.Group();
+            playerGroup.position.set(playerPos.x, 0, playerPos.z);
+
+            const skinMat = new THREE.MeshStandardMaterial({ color: 0xfcd5b5, roughness: 0.7 });
+            const overallMat = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.8 });
+            const shirtMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.8 });
+            const hatMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.85 });
+            const bootMat = new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.9 });
+
+            // Legs
+            leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.45, 0.18), overallMat);
+            leftLeg.position.set(-0.12, 0.225, 0);
+            leftLeg.castShadow = true;
+            playerGroup.add(leftLeg);
+
+            rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.45, 0.18), overallMat);
+            rightLeg.position.set(0.12, 0.225, 0);
+            rightLeg.castShadow = true;
+            playerGroup.add(rightLeg);
+
+            // Boots
+            const leftBoot = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.12, 0.26), bootMat);
+            leftBoot.position.set(0, -0.18, 0.04);
+            leftLeg.add(leftBoot);
+
+            const rightBoot = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.12, 0.26), bootMat);
+            rightBoot.position.set(0, -0.18, 0.04);
+            rightLeg.add(rightBoot);
+
+            // Torso
+            const torso = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.52, 0.28), shirtMat);
+            torso.position.y = 0.7;
+            torso.castShadow = true;
+            playerGroup.add(torso);
+
+            const overalls = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.3, 0.3), overallMat);
+            overalls.position.y = 0.58;
+            playerGroup.add(overalls);
+
+            // Arms
+            leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.42, 0.14), shirtMat);
+            leftArm.position.set(-0.32, 0.72, 0);
+            leftArm.castShadow = true;
+            playerGroup.add(leftArm);
+
+            rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.42, 0.14), shirtMat);
+            rightArm.position.set(0.32, 0.72, 0);
+            rightArm.castShadow = true;
+            playerGroup.add(rightArm);
+
+            // Head
+            const head = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.38, 0.38), skinMat);
+            head.position.y = 1.16;
+            head.castShadow = true;
+            playerGroup.add(head);
+
+            // Eyes
+            const eyeMat = new THREE.MeshBasicMaterial({ color: 0x1e293b });
+            const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.06, 0.04), eyeMat);
+            eyeL.position.set(-0.08, 1.18, 0.19);
+            const eyeR = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.06, 0.04), eyeMat);
+            eyeR.position.set(0.08, 1.18, 0.19);
+            playerGroup.add(eyeL, eyeR);
+
+            // Straw Farmer Hat
+            const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.48, 0.06, 14), hatMat);
+            brim.position.y = 1.37;
+            brim.castShadow = true;
+            playerGroup.add(brim);
+
+            const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 0.24, 12), hatMat);
+            crown.position.y = 1.5;
+            crown.castShadow = true;
+            playerGroup.add(crown);
+
+            scene.add(playerGroup);
+        }
+
+        function onKeyDown(e) {
+            if (!document.getElementById('quiz-modal').classList.contains('hidden')) return;
+            const k = e.key.toLowerCase();
+            if (k === 'w') keys.w = true;
+            if (k === 'a') keys.a = true;
+            if (k === 's') keys.s = true;
+            if (k === 'd') keys.d = true;
+            if (e.key === 'ArrowUp') { keys.up = true; e.preventDefault(); }
+            if (e.key === 'ArrowDown') { keys.down = true; e.preventDefault(); }
+            if (e.key === 'ArrowLeft') { keys.left = true; e.preventDefault(); }
+            if (e.key === 'ArrowRight') { keys.right = true; e.preventDefault(); }
+            if (k === ' ' || k === 'e') {
+                e.preventDefault();
+                interactNearestPlot();
+            }
+        }
+
+        function onKeyUp(e) {
+            const k = e.key.toLowerCase();
+            if (k === 'w') keys.w = false;
+            if (k === 'a') keys.a = false;
+            if (k === 's') keys.s = false;
+            if (k === 'd') keys.d = false;
+            if (e.key === 'ArrowUp') keys.up = false;
+            if (e.key === 'ArrowDown') keys.down = false;
+            if (e.key === 'ArrowLeft') keys.left = false;
+            if (e.key === 'ArrowRight') keys.right = false;
+        }
+
+        function bindMobileDpad() {
+            document.querySelectorAll('.dpad-btn').forEach(btn => {
+                const dir = btn.dataset.dir;
+                if (dir === 'action') {
+                    btn.addEventListener('click', () => interactNearestPlot());
+                    return;
+                }
+                const setDir = (val) => { keys[dir] = val; };
+                btn.addEventListener('pointerdown', (e) => { e.preventDefault(); setDir(true); });
+                btn.addEventListener('pointerup', () => setDir(false));
+                btn.addEventListener('pointerleave', () => setDir(false));
+            });
+        }
+
+        function interactNearestPlot() {
+            let bestIdx = -1;
+            let bestDist = 2.6;
+            plotObjects.forEach((obj, idx) => {
+                const dx = obj.group.position.x - playerPos.x;
+                const dz = obj.group.position.z - playerPos.z;
+                const dist = Math.hypot(dx, dz);
+                if (dist < bestDist) {
+                    bestDist = dist;
+                    bestIdx = idx;
+                }
+            });
+            if (bestIdx >= 0) {
+                handlePlotClick(bestIdx);
+            } else {
+                showToast('Walk closer to a plot to farm!', 'info');
+            }
+        }
+
+        function updatePlayer() {
+            if (!playerGroup) return;
+            let moveX = 0;
+            let moveZ = 0;
+            if (keys.w || keys.up) moveZ -= 1;
+            if (keys.s || keys.down) moveZ += 1;
+            if (keys.a || keys.left) moveX -= 1;
+            if (keys.d || keys.right) moveX += 1;
+
+            if (moveX !== 0 || moveZ !== 0) {
+                // Rotate movement relative to camera angle so W is always forward on screen
+                const forwardX = -Math.sin(camTheta);
+                const forwardZ = -Math.cos(camTheta);
+                const rightX = Math.cos(camTheta);
+                const rightZ = -Math.sin(camTheta);
+
+                const worldX = forwardX * (-moveZ) + rightX * moveX;
+                const worldZ = forwardZ * (-moveZ) + rightZ * moveX;
+                const len = Math.hypot(worldX, worldZ) || 1;
+                const speed = 0.085;
+
+                playerPos.x = Math.max(-6.2, Math.min(6.2, playerPos.x + (worldX / len) * speed));
+                playerPos.z = Math.max(-6.2, Math.min(6.2, playerPos.z + (worldZ / len) * speed));
+                playerFacing = Math.atan2(worldX, worldZ);
+
+                walkCycle += 0.22;
+                const swing = Math.sin(walkCycle) * 0.55;
+                leftLeg.rotation.x = swing;
+                rightLeg.rotation.x = -swing;
+                leftArm.rotation.x = -swing * 0.8;
+                rightArm.rotation.x = swing * 0.8;
+            } else {
+                leftLeg.rotation.x *= 0.8;
+                rightLeg.rotation.x *= 0.8;
+                leftArm.rotation.x *= 0.8;
+                rightArm.rotation.x *= 0.8;
+            }
+
+            playerGroup.position.set(playerPos.x, 0, playerPos.z);
+            playerGroup.rotation.y = playerFacing;
+            updateCameraPosition();
+        }
+
+        function buildBarn(x, y, z) {
+            const barn = new THREE.Group();
+            barn.position.set(x, y, z);
+
+            const body = new THREE.Mesh(
+                new THREE.BoxGeometry(2.6, 1.8, 2.2),
+                new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.8 })
+            );
+            body.position.y = 0.9;
+            body.castShadow = true;
+            barn.add(body);
+
+            const roof = new THREE.Mesh(
+                new THREE.ConeGeometry(2.0, 1.2, 4),
+                new THREE.MeshStandardMaterial({ color: 0x7f1d1d, roughness: 0.9 })
+            );
+            roof.position.y = 2.4;
+            roof.rotation.y = Math.PI / 4;
+            roof.castShadow = true;
+            barn.add(roof);
+
+            const door = new THREE.Mesh(
+                new THREE.BoxGeometry(0.9, 1.1, 0.1),
+                new THREE.MeshStandardMaterial({ color: 0xfef3c7 })
+            );
+            door.position.set(0, 0.55, 1.11);
+            barn.add(door);
+
+            scene.add(barn);
+        }
+
+        function buildTree(x, y, z) {
+            const tree = new THREE.Group();
+            tree.position.set(x, y, z);
+
+            const trunk = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.2, 0.28, 1.3, 8),
+                new THREE.MeshStandardMaterial({ color: 0x78350f })
+            );
+            trunk.position.y = 0.65;
+            trunk.castShadow = true;
+            tree.add(trunk);
+
+            const foliage = new THREE.Mesh(
+                new THREE.DodecahedronGeometry(0.95, 0),
+                new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.8 })
+            );
+            foliage.position.y = 1.75;
+            foliage.castShadow = true;
+            tree.add(foliage);
+
+            scene.add(tree);
+        }
+
+        function buildFence() {
+            const mat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.85 });
+            for (let i = -6; i <= 6; i += 2) {
+                const post = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.75, 0.2), mat);
+                post.position.set(i, 0.37, 6.4);
+                post.castShadow = true;
+                scene.add(post);
+            }
+        }
+
+        function buildClouds() {
+            const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 });
+            for (let i = 0; i < 5; i++) {
+                const c = new THREE.Group();
+                const p1 = new THREE.Mesh(new THREE.SphereGeometry(0.9, 10, 10), mat);
+                const p2 = new THREE.Mesh(new THREE.SphereGeometry(0.7, 10, 10), mat);
+                p2.position.set(0.8, -0.1, 0);
+                const p3 = new THREE.Mesh(new THREE.SphereGeometry(0.65, 10, 10), mat);
+                p3.position.set(-0.8, -0.15, 0);
+                c.add(p1, p2, p3);
+                c.position.set((Math.random() - 0.5) * 26, 7 + Math.random() * 3, (Math.random() - 0.5) * 22);
+                scene.add(c);
+                clouds.push(c);
+            }
+        }
+
+        function build3DCropModel(cropId) {
+            const g = new THREE.Group();
+            const info = CROPS[cropId];
+            const leafMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.7 });
+            const mainMat = new THREE.MeshStandardMaterial({ color: info.hex, roughness: 0.55 });
+
+            if (cropId === 'carrot') {
+                const root = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.65, 10), mainMat);
+                root.position.y = 0.22;
+                root.rotation.x = Math.PI;
+                root.castShadow = true;
+                g.add(root);
+                const top = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.55, 7), leafMat);
+                top.position.y = 0.7;
+                g.add(top);
+            } else if (cropId === 'corn') {
+                const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 1.3, 8), leafMat);
+                stalk.position.y = 0.65;
+                stalk.castShadow = true;
+                g.add(stalk);
+                const cob = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.55, 8), mainMat);
+                cob.position.set(0.18, 0.85, 0);
+                cob.rotation.z = -0.3;
+                g.add(cob);
+            } else if (cropId === 'sunflower') {
+                const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 1.25, 8), leafMat);
+                stem.position.y = 0.62;
+                g.add(stem);
+                const petals = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.12, 12), mainMat);
+                petals.rotation.x = Math.PI / 2;
+                petals.position.y = 1.25;
+                g.add(petals);
+                const center = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 10), new THREE.MeshStandardMaterial({ color: 0x451a03 }));
+                center.position.set(0, 1.25, 0.08);
+                g.add(center);
+            } else {
+                // Rounded fruit/vegetable for strawberry, pumpkin, watermelon
+                const r = cropId === 'watermelon' ? 0.5 : cropId === 'pumpkin' ? 0.44 : 0.34;
+                const fruit = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 10), mainMat);
+                fruit.position.y = r;
+                fruit.scale.y = cropId === 'pumpkin' ? 0.78 : 1;
+                fruit.castShadow = true;
+                g.add(fruit);
+                const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.25, 6), leafMat);
+                stem.position.y = r * 1.8;
+                g.add(stem);
+            }
+            return g;
+        }
+
+        function updateCameraPosition() {
+            if (isFirstPerson) {
+                const eyeHeight = 1.48 + Math.abs(Math.sin(walkCycle)) * 0.06;
+                const dirX = Math.sin(playerFacing) * Math.cos(fpPitch);
+                const dirY = Math.sin(fpPitch);
+                const dirZ = Math.cos(playerFacing) * Math.cos(fpPitch);
+
+                camera.position.set(playerPos.x, eyeHeight, playerPos.z);
+                camera.lookAt(
+                    playerPos.x + dirX * 10,
+                    eyeHeight + dirY * 10,
+                    playerPos.z + dirZ * 10
+                );
+                return;
+            }
+
+            const targetX = playerPos.x * 0.45;
+            const targetZ = playerPos.z * 0.45;
+            camera.position.x = targetX + camRadius * Math.sin(camPhi) * Math.sin(camTheta);
+            camera.position.y = camRadius * Math.cos(camPhi);
+            camera.position.z = targetZ + camRadius * Math.sin(camPhi) * Math.cos(camTheta);
+            camera.lookAt(targetX, 0.5, targetZ);
+        }
+
+        function onPointerDown(e) {
+            isDragging = true;
+            dragMoved = false;
+            prevX = e.clientX;
+            prevY = e.clientY;
+        }
+
+        function onPointerMove(e) {
+            if (!isDragging) return;
+            const dx = e.clientX - prevX;
+            const dy = e.clientY - prevY;
+            if (Math.abs(dx) > 4 || Math.abs(dy) > 4) dragMoved = true;
+
+            if (isFirstPerson) {
+                playerFacing -= dx * 0.006;
+                fpPitch = Math.max(-0.85, Math.min(0.65, fpPitch - dy * 0.005));
+            } else {
+                camTheta -= dx * 0.007;
+                camPhi = Math.max(0.4, Math.min(1.25, camPhi - dy * 0.006));
+            }
+            prevX = e.clientX;
+            prevY = e.clientY;
+            updateCameraPosition();
+        }
+
+        function onPointerUp(e) {
+            if (!isDragging) return;
+            isDragging = false;
+            if (!dragMoved) {
+                // Raycast click onto 3D farm plots
+                const rect = renderer.domElement.getBoundingClientRect();
+                pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+                pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+                raycaster.setFromCamera(pointer, camera);
+                const hits = raycaster.intersectObjects(plotMeshes);
+                if (hits.length > 0) {
+                    const idx = hits[0].object.userData.plotIndex;
+                    handlePlotClick(idx);
+                }
+            }
+        }
+
+        function onWheel(e) {
+            camRadius = Math.max(10, Math.min(26, camRadius + e.deltaY * 0.01));
+            updateCameraPosition();
+        }
+
+        function onResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        function sync3DFarm(time) {
+            state.plots.forEach((plot, idx) => {
+                const obj = plotObjects[idx];
+                if (!plot.crop) {
+                    obj.soilMesh.material.color.setHex(0x9a6335);
+                    obj.haloMesh.visible = false;
+                    obj.dropIcon.visible = false;
+                    if (obj.builtCropId) {
+                        obj.cropGroup.clear();
+                        obj.builtCropId = null;
+                    }
+                    return;
+                }
+
+                // Rebuild mesh if crop type changed
+                if (obj.builtCropId !== plot.crop) {
+                    obj.cropGroup.clear();
+                    obj.cropGroup.add(build3DCropModel(plot.crop));
+                    obj.builtCropId = plot.crop;
+                }
+
+                const progress = Math.min(1, plot.elapsed / plot.duration);
+                const scale = 0.25 + progress * 0.85;
+                obj.cropGroup.scale.set(scale, scale, scale);
+
+                // Soil color darkens when watered
+                obj.soilMesh.material.color.setHex(plot.watered ? 0x45220e : 0xb58352);
+
+                if (progress >= 1) {
+                    obj.haloMesh.visible = true;
+                    obj.dropIcon.visible = false;
+                    obj.cropGroup.position.y = 0.32 + Math.sin(time * 4 + idx) * 0.1;
+                    obj.cropGroup.rotation.y += 0.01;
+                } else {
+                    obj.haloMesh.visible = false;
+                    obj.dropIcon.visible = !plot.watered;
+                    obj.dropIcon.position.y = 0.95 + Math.sin(time * 5 + idx) * 0.08;
+                    obj.cropGroup.position.y = 0.32;
+                }
+            });
+
+            clouds.forEach(c => {
+                c.position.x += 0.008;
+                if (c.position.x > 18) c.position.x = -18;
+            });
+        }
+
+        function animate(now) {
+            requestAnimationFrame(animate);
+            updatePlayer();
+            sync3DFarm(now * 0.001);
+            renderer.render(scene, camera);
+        }
+
+        /* =========================================================
+           UI HELPERS & RENDERING
            ========================================================= */
         function showToast(msg, type = 'info') {
             const container = document.getElementById('toast-container');
-            const colors = {
+            const toast = document.createElement('div');
+            const styles = {
+                info: 'bg-sky-600 text-white border-sky-400',
                 success: 'bg-emerald-600 text-white border-emerald-400',
-                error: 'bg-rose-600 text-white border-rose-400',
-                info: 'bg-slate-800 text-white border-slate-600',
-                gold: 'bg-amber-500 text-amber-950 border-amber-300'
+                gold: 'bg-amber-500 text-amber-950 border-amber-300',
+                error: 'bg-rose-600 text-white border-rose-400'
             };
-            const el = document.createElement('div');
-            el.className = `px-4 py-2.5 rounded-2xl shadow-xl border-2 font-semibold text-sm text-center transition-all duration-300 ${colors[type] || colors.info}`;
-            el.textContent = msg;
-            container.appendChild(el);
+            toast.className = `px-4 py-2 rounded-2xl border-2 font-bold text-xs sm:text-sm shadow-lg transition-all duration-300 ${styles[type] || styles.info}`;
+            toast.textContent = msg;
+            container.appendChild(toast);
             setTimeout(() => {
-                el.style.opacity = '0';
-                el.style.transform = 'translateY(10px)';
-                setTimeout(() => el.remove(), 300);
-            }, 2600);
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateY(-8px)';
+                setTimeout(() => toast.remove(), 300);
+            }, 2500);
         }
 
         function updateHeader() {
@@ -417,8 +1049,9 @@
             document.getElementById('streak-display').textContent = state.streak;
             const acc = state.attempted === 0 ? '--%' : Math.round((state.correct / state.attempted) * 100) + '%';
             document.getElementById('accuracy-display').textContent = acc;
-            const c = CROPS[state.selectedSeed];
-            document.getElementById('active-tool-badge').textContent = `Selected: ${c.emoji} ${c.name}`;
+            const wBadge = document.getElementById('weather-badge');
+            wBadge.textContent = state.weather.label;
+            wBadge.className = `px-3 py-1.5 rounded-2xl border-2 text-xs sm:text-sm font-bold shadow-sm ${state.weather.className}`;
         }
 
         function renderShop() {
@@ -426,29 +1059,24 @@
             shop.innerHTML = '';
             Object.values(CROPS).forEach(crop => {
                 const isSelected = state.selectedSeed === crop.id;
+                const canAfford = state.coins >= crop.cost;
                 const btn = document.createElement('button');
-                btn.className = `w-full flex items-center justify-between p-2.5 rounded-2xl border-2 transition-all text-left ${
+                btn.className = `shrink-0 flex items-center gap-2 px-3 py-1.5 rounded-xl border-2 transition ${
                     isSelected
                         ? 'bg-emerald-50 border-emerald-500 ring-2 ring-emerald-200'
                         : 'bg-slate-50 border-slate-200 hover:border-amber-300'
-                }`;
-                btn.innerHTML = `
-                    <div class="flex items-center gap-2.5">
-                        <span class="text-2xl">${crop.emoji}</span>
-                        <div>
-                            <div class="font-game font-bold text-slate-800 text-sm">${crop.name}</div>
-                            <div class="text-xs text-slate-500">⏱ ${crop.growSec}s • Sells for ${crop.sell}🪙</div>
-                        </div>
-                    </div>
-                    <span class="font-game font-bold text-xs px-2.5 py-1 rounded-xl ${state.coins >= crop.cost ? 'bg-amber-100 text-amber-800' : 'bg-slate-200 text-slate-500'}">
-                        ${crop.cost}🪙
-                    </span>
-                `;
+                } ${!canAfford ? 'opacity-65' : ''}`;
                 btn.onclick = () => {
                     state.selectedSeed = crop.id;
-                    updateHeader();
                     renderShop();
                 };
+                btn.innerHTML = `
+                    <span class="text-xl">${crop.emoji}</span>
+                    <div class="text-left leading-tight">
+                        <div class="font-game font-bold text-xs text-slate-800">${crop.name}</div>
+                        <div class="text-[10px] font-bold ${canAfford ? 'text-amber-700' : 'text-rose-600'}">${crop.cost}🪙 → ${crop.sell}🪙</div>
+                    </div>
+                `;
                 shop.appendChild(btn);
             });
         }
@@ -460,68 +1088,143 @@
                 const pct = data.t === 0 ? 0 : Math.round((data.c / data.t) * 100);
                 const row = document.createElement('div');
                 row.innerHTML = `
-                    <div class="flex justify-between text-xs font-semibold text-slate-700 mb-1">
+                    <div class="flex justify-between font-bold text-slate-700 mb-1">
                         <span>${topic}</span>
-                        <span>${data.c}/${data.t} (${data.t === 0 ? '-' : pct + '%'})</span>
+                        <span class="text-indigo-600">${data.c}/${data.t} (${pct}%)</span>
                     </div>
-                    <div class="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">
-                        <div class="h-full bg-sky-500 transition-all duration-500" style="width: ${pct}%"></div>
+                    <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+                        <div class="h-full bg-indigo-500 transition-all duration-300" style="width: ${pct}%"></div>
                     </div>
                 `;
                 container.appendChild(row);
             });
         }
 
-        function renderFarm() {
-            const grid = document.getElementById('farm-grid');
-            if (grid.children.length === 0) {
-                state.plots.forEach((_, idx) => {
-                    const plotEl = document.createElement('button');
-                    plotEl.id = `plot-${idx}`;
-                    plotEl.className = 'farm-plot relative aspect-square rounded-2xl flex flex-col items-center justify-center p-2 cursor-pointer';
-                    plotEl.onclick = () => handlePlotClick(idx);
-                    grid.appendChild(plotEl);
-                });
-            }
-
-            const now = Date.now();
-            state.plots.forEach((plot, idx) => {
-                const el = document.getElementById(`plot-${idx}`);
-                if (!plot.crop) {
-                    el.classList.remove('ready');
-                    el.innerHTML = `
-                        <span class="text-white/30 text-2xl sm:text-3xl font-bold">+</span>
-                        <span class="text-[10px] sm:text-xs text-amber-100/70 font-semibold mt-1">Plant</span>
-                    `;
-                    return;
+        function tickGrowth() {
+            const dt = 0.25;
+            state.plots.forEach(plot => {
+                if (!plot.crop || plot.elapsed >= plot.duration) return;
+                if (state.weather.id === 'rainy') {
+                    plot.watered = true;
                 }
-
-                const cropInfo = CROPS[plot.crop];
-                const elapsed = (now - plot.plantedAt) / 1000;
-                const progress = Math.min(1, elapsed / plot.duration);
-                const remaining = Math.max(0, Math.ceil(plot.duration - elapsed));
-
-                if (progress >= 1) {
-                    el.classList.add('ready');
-                    el.innerHTML = `
-                        <span class="text-4xl sm:text-5xl crop-ready drop-shadow-md">${cropInfo.emoji}</span>
-                        <span class="mt-1 text-[10px] sm:text-xs font-game font-bold bg-amber-300 text-amber-950 px-2 py-0.5 rounded-full shadow">
-                            HARVEST!
-                        </span>
-                    `;
-                } else {
-                    el.classList.remove('ready');
-                    const stageEmoji = progress < 0.35 ? '🌱' : progress < 0.75 ? '🌿' : cropInfo.emoji;
-                    const pct = Math.round(progress * 100);
-                    el.innerHTML = `
-                        <span class="text-3xl sm:text-4xl drop-shadow">${stageEmoji}</span>
-                        <div class="w-4/5 h-2 bg-black/40 rounded-full overflow-hidden mt-2">
-                            <div class="h-full bg-emerald-400 progress-stripe transition-all duration-300" style="width:${pct}%"></div>
-                        </div>
-                        <span class="text-[10px] sm:text-xs text-white font-bold mt-1">${remaining}s</span>
-                    `;
+                const waterFactor = plot.watered ? 1 : 0.25;
+                plot.elapsed = Math.min(plot.duration, plot.elapsed + dt * waterFactor * state.weather.speedMult);
+                if (plot.watered && state.weather.id !== 'rainy' && Math.random() < 0.015) {
+                    plot.watered = false;
                 }
             });
+        }
+
+        function cycleWeather() {
+            const next = WEATHERS[Math.floor(Math.random() * WEATHERS.length)];
+            state.weather = next;
+            if (scene) {
+                scene.background.setHex(next.sky);
+                scene.fog.color.setHex(next.sky);
+            }
+            if (next.id === 'rainy') {
+                state.plots.forEach(p => { if (p.crop) p.watered = true; });
+                showToast('🌧️ Rainy weather! All crops are watered.', 'info');
+            } else if (next.id === 'breezy') {
+                showToast('🍃 Breezy! Crops grow 25% faster.', 'success');
+            }
+            updateHeader();
+        }
+
+        /* =========================================================
+           QUIZ ENGINE
+           ========================================================= */
+        function openQuiz(rewardLabel, callback) {
+            const q = QUESTION_BANK[Math.floor(Math.random() * QUESTION_BANK.length)];
+            state.activeQuestion = q;
+            state.currentQuizCallback = callback;
+            state.quizLocked = false;
+
+            document.getElementById('quiz-topic-badge').textContent = q.topic;
+            document.getElementById('quiz-reward-label').textContent = rewardLabel;
+            document.getElementById('quiz-question').textContent = q.q;
+            document.getElementById('quiz-feedback').classList.add('hidden');
+
+            const choicesEl = document.getElementById('quiz-choices');
+            choicesEl.innerHTML = '';
+            const letters = ['A', 'B', 'C', 'D', 'E'];
+
+            q.choices.forEach((choiceText, idx) => {
+                const btn = document.createElement('button');
+                btn.className = 'w-full text-left px-4 py-3 rounded-2xl border-2 border-slate-200 hover:border-indigo-400 hover:bg-indigo-50 font-medium text-slate-800 transition flex items-center gap-3';
+                btn.innerHTML = `
+                    <span class="w-7 h-7 rounded-xl bg-slate-100 border border-slate-300 flex items-center justify-center font-game font-bold text-sm text-slate-700">${letters[idx]}</span>
+                    <span>${choiceText}</span>
+                `;
+                btn.onclick = () => submitQuizAnswer(idx);
+                choicesEl.appendChild(btn);
+            });
+
+            const modal = document.getElementById('quiz-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function submitQuizAnswer(selectedIdx) {
+            if (state.quizLocked) return;
+            state.quizLocked = true;
+
+            const q = state.activeQuestion;
+            const isCorrect = selectedIdx === q.answer;
+            state.attempted++;
+            state.topics[q.topic].t++;
+
+            if (isCorrect) {
+                state.correct++;
+                state.streak++;
+                state.topics[q.topic].c++;
+                playSound('correct');
+            } else {
+                state.streak = 0;
+                playSound('wrong');
+            }
+
+            const choiceBtns = document.getElementById('quiz-choices').children;
+            Array.from(choiceBtns).forEach((btn, idx) => {
+                btn.disabled = true;
+                if (idx === q.answer) {
+                    btn.className = 'w-full text-left px-4 py-3 rounded-2xl border-2 border-emerald-500 bg-emerald-100 font-bold text-emerald-900 flex items-center gap-3';
+                } else if (idx === selectedIdx && !isCorrect) {
+                    btn.className = 'w-full text-left px-4 py-3 rounded-2xl border-2 border-rose-500 bg-rose-100 font-medium text-rose-900 flex items-center gap-3';
+                } else {
+                    btn.className = 'w-full text-left px-4 py-3 rounded-2xl border-2 border-slate-100 bg-slate-50 text-slate-400 flex items-center gap-3';
+                }
+            });
+
+            const feedbackBox = document.getElementById('quiz-feedback');
+            const titleEl = document.getElementById('quiz-feedback-title');
+            const expEl = document.getElementById('quiz-feedback-exp');
+
+            feedbackBox.className = `mt-4 p-3.5 rounded-2xl border-2 text-sm leading-relaxed ${
+                isCorrect ? 'bg-emerald-50 border-emerald-300' : 'bg-rose-50 border-rose-300'
+            }`;
+            titleEl.textContent = isCorrect ? '✅ Correct!' : '❌ Not quite!';
+            titleEl.className = `font-game font-bold text-base mb-1 ${isCorrect ? 'text-emerald-700' : 'text-rose-700'}`;
+            expEl.textContent = q.exp;
+            feedbackBox.classList.remove('hidden');
+
+            updateHeader();
+            renderTopicStats();
+
+            document.getElementById('quiz-continue-btn').onclick = () => {
+                closeQuiz();
+                if (state.currentQuizCallback) {
+                    const cb = state.currentQuizCallback;
+                    state.currentQuizCallback = null;
+                    cb(isCorrect);
+                }
+            };
+        }
+
+        function closeQuiz() {
+            const modal = document.getElementById('quiz-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
         }
 
         /* =========================================================
@@ -537,22 +1240,22 @@
                 }
                 state.coins -= seed.cost;
                 plot.crop = seed.id;
-                plot.plantedAt = Date.now();
+                plot.elapsed = 0;
                 plot.duration = seed.growSec;
+                plot.watered = state.weather.id === 'rainy';
                 playSound('plant');
                 updateHeader();
                 renderShop();
-                renderFarm();
             } else {
-                const elapsed = (Date.now() - plot.plantedAt) / 1000;
-                if (elapsed >= plot.duration) {
+                if (plot.elapsed >= plot.duration) {
                     const cropInfo = CROPS[plot.crop];
                     openQuiz('Harvest Bonus (2× Coins!)', (isCorrect) => {
                         const reward = isCorrect ? cropInfo.sell * 2 : cropInfo.sell;
                         state.coins += reward;
                         plot.crop = null;
-                        plot.plantedAt = 0;
+                        plot.elapsed = 0;
                         plot.duration = 0;
+                        plot.watered = false;
                         playSound('harvest');
                         showToast(
                             isCorrect
@@ -562,139 +1265,61 @@
                         );
                         updateHeader();
                         renderShop();
-                        renderFarm();
                     });
+                } else if (!plot.watered) {
+                    plot.watered = true;
+                    playSound('water');
+                    showToast('💧 Watered! Growing at full speed.', 'info');
                 } else {
-                    showToast('Crop is still growing! Use Fast-Grow Quiz to speed it up.', 'info');
+                    const rem = Math.max(0, Math.ceil(plot.duration - plot.elapsed));
+                    showToast(`Growing... ${rem}s left!`, 'info');
                 }
             }
         }
 
-        /* =========================================================
-           QUIZ MODAL LOGIC
-           ========================================================= */
-        function openQuiz(purposeLabel, onComplete) {
-            const qObj = QUESTION_BANK[Math.floor(Math.random() * QUESTION_BANK.length)];
-            state.activeQuestion = qObj;
-            state.currentQuizCallback = onComplete;
-            state.quizLocked = false;
+        document.getElementById('quiz-close-btn').onclick = () => {
+            closeQuiz();
+            state.currentQuizCallback = null;
+        };
 
-            document.getElementById('quiz-topic-badge').textContent = qObj.topic;
-            document.getElementById('quiz-purpose-badge').textContent = purposeLabel;
-            document.getElementById('quiz-question').textContent = qObj.q;
+        document.getElementById('stats-toggle-btn').onclick = () => {
+            document.getElementById('stats-panel').classList.toggle('hidden');
+        };
+        document.getElementById('stats-close-btn').onclick = () => {
+            document.getElementById('stats-panel').classList.add('hidden');
+        };
 
-            const choicesEl = document.getElementById('quiz-choices');
-            choicesEl.innerHTML = '';
-            const letters = ['A', 'B', 'C', 'D', 'E'];
-
-            qObj.choices.forEach((choiceText, i) => {
-                const btn = document.createElement('button');
-                btn.className = 'w-full text-left p-3 rounded-2xl border-2 border-slate-200 bg-slate-50 hover:bg-indigo-50 hover:border-indigo-400 font-semibold text-slate-800 transition-all flex items-center gap-3';
-                btn.innerHTML = `
-                    <span class="w-8 h-8 rounded-xl bg-white border-2 border-slate-300 flex items-center justify-center font-game font-bold text-indigo-700 shrink-0">
-                        ${letters[i]}
-                    </span>
-                    <span>${choiceText}</span>
-                `;
-                btn.onclick = () => submitAnswer(i, btn);
-                choicesEl.appendChild(btn);
-            });
-
-            document.getElementById('quiz-feedback').classList.add('hidden');
-            document.getElementById('quiz-continue-btn').classList.add('hidden');
-
-            const modal = document.getElementById('quiz-modal');
-            modal.classList.remove('hidden');
-            modal.classList.add('flex');
-        }
-
-        function submitAnswer(chosenIdx, clickedBtn) {
-            if (state.quizLocked) return;
-            state.quizLocked = true;
-
-            const qObj = state.activeQuestion;
-            const isCorrect = chosenIdx === qObj.answer;
-
-            // Update stats
-            state.attempted++;
-            state.topics[qObj.topic].t++;
-            if (isCorrect) {
-                state.correct++;
-                state.streak++;
-                state.topics[qObj.topic].c++;
-                playSound('correct');
-            } else {
-                state.streak = 0;
-                playSound('wrong');
-            }
-
-            // Style buttons
-            const allBtns = document.getElementById('quiz-choices').children;
-            Array.from(allBtns).forEach((b, idx) => {
-                b.disabled = true;
-                if (idx === qObj.answer) {
-                    b.className = 'w-full text-left p-3 rounded-2xl border-2 border-emerald-500 bg-emerald-100 font-bold text-emerald-900 flex items-center gap-3';
-                } else if (idx === chosenIdx && !isCorrect) {
-                    b.className = 'w-full text-left p-3 rounded-2xl border-2 border-rose-500 bg-rose-100 font-semibold text-rose-900 flex items-center gap-3';
-                } else {
-                    b.classList.add('opacity-60');
-                }
-            });
-
-            // Show explanation
-            const fb = document.getElementById('quiz-feedback');
-            const fbTitle = document.getElementById('quiz-feedback-title');
-            const fbExp = document.getElementById('quiz-explanation');
-            fb.classList.remove('hidden');
-            if (isCorrect) {
-                fb.className = 'rounded-2xl p-4 border-2 mb-4 bg-emerald-50 border-emerald-300';
-                fbTitle.className = 'font-game font-bold text-base mb-1 text-emerald-700';
-                fbTitle.textContent = '🎉 Correct! Great AMC 8 thinking!';
-            } else {
-                fb.className = 'rounded-2xl p-4 border-2 mb-4 bg-rose-50 border-rose-300';
-                fbTitle.className = 'font-game font-bold text-base mb-1 text-rose-700';
-                fbTitle.textContent = 'Not quite — check the solution below:';
-            }
-            fbExp.textContent = qObj.exp;
-
-            const contBtn = document.getElementById('quiz-continue-btn');
-            contBtn.classList.remove('hidden');
-            contBtn.onclick = () => {
-                const modal = document.getElementById('quiz-modal');
-                modal.classList.add('hidden');
-                modal.classList.remove('flex');
-                if (state.currentQuizCallback) {
-                    const cb = state.currentQuizCallback;
-                    state.currentQuizCallback = null;
-                    cb(isCorrect);
-                }
-                updateHeader();
-                renderTopicStats();
-            };
-
-            updateHeader();
-            renderTopicStats();
-        }
-
-        /* =========================================================
-           INITIALIZATION & EVENT LISTENERS
-           ========================================================= */
         document.getElementById('practice-btn').onclick = () => {
             openQuiz('Study Bonus (+15 🪙)', (isCorrect) => {
                 if (isCorrect) {
                     state.coins += 15;
-                    showToast('Awesome! Earned +15🪙 for studying!', 'gold');
+                    showToast('📚 Nice job! Earned +15🪙', 'success');
+                    updateHeader();
+                    renderShop();
                 } else {
-                    state.coins += 3;
-                    showToast('Good effort! +3🪙 participation bonus.', 'info');
+                    showToast('Keep practicing—you got this!', 'info');
                 }
-                updateHeader();
-                renderShop();
             });
         };
 
+        document.getElementById('water-all-btn').onclick = () => {
+            let count = 0;
+            state.plots.forEach(p => {
+                if (p.crop && p.elapsed < p.duration && !p.watered) {
+                    p.watered = true;
+                    count++;
+                }
+            });
+            if (count > 0) {
+                playSound('water');
+                showToast(`💧 Watered ${count} plot${count > 1 ? 's' : ''}!`, 'info');
+            } else {
+                showToast('All planted crops are already watered!', 'info');
+            }
+        };
+
         document.getElementById('fertilize-all-btn').onclick = () => {
-            const hasGrowing = state.plots.some(p => p.crop && (Date.now() - p.plantedAt) / 1000 < p.duration);
+            const hasGrowing = state.plots.some(p => p.crop && p.elapsed < p.duration);
             if (!hasGrowing) {
                 showToast('Plant a crop first to use Fast-Grow!', 'info');
                 return;
@@ -703,12 +1328,12 @@
                 if (isCorrect) {
                     state.plots.forEach(p => {
                         if (p.crop) {
-                            p.plantedAt -= p.duration * 1000 * 0.65;
+                            p.elapsed = Math.min(p.duration, p.elapsed + p.duration * 0.65);
+                            p.watered = true;
                         }
                     });
                     playSound('boost');
                     showToast('⚡ All crops jumped forward 65%!', 'success');
-                    renderFarm();
                 } else {
                     showToast('No boost this time—keep practicing!', 'error');
                 }
@@ -721,11 +1346,13 @@
         };
 
         window.onload = () => {
+            init3D();
             updateHeader();
             renderShop();
             renderTopicStats();
-            renderFarm();
-            setInterval(renderFarm, 250);
+            setInterval(tickGrowth, 250);
+            setInterval(cycleWeather, 30000);
+            animate(0);
         };
     </script>
 </body>
