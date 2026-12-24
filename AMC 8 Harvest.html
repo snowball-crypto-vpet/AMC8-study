@@ -1,0 +1,732 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AMC 8 Harvest - Math Farming Game</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Tone.js for procedural sound effects -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background: linear-gradient(135deg, #dcfce7 0%, #bae6fd 100%);
+            min-height: 100vh;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .font-game {
+            font-family: 'Fredoka', sans-serif;
+        }
+        /* Soil plot animations & styling */
+        .farm-plot {
+            background: linear-gradient(145deg, #8b5a2b, #6f4722);
+            box-shadow: inset 0 4px 8px rgba(0,0,0,0.35), 0 6px 0 #4a2e14, 0 10px 15px rgba(0,0,0,0.15);
+            transition: transform 0.15s ease, filter 0.15s ease;
+        }
+        .farm-plot:hover {
+            transform: translateY(-2px);
+            filter: brightness(1.06);
+        }
+        .farm-plot:active {
+            transform: translateY(3px);
+            box-shadow: inset 0 4px 8px rgba(0,0,0,0.4), 0 2px 0 #4a2e14;
+        }
+        .farm-plot.ready {
+            box-shadow: inset 0 0 12px rgba(250, 204, 21, 0.8), 0 6px 0 #4a2e14, 0 0 20px rgba(250, 204, 21, 0.6);
+            animation: pulseGlow 1.5s infinite alternate;
+        }
+        @keyframes pulseGlow {
+            from { filter: brightness(1); }
+            to { filter: brightness(1.18); }
+        }
+        @keyframes bounceCrop {
+            0%, 100% { transform: translateY(0) scale(1); }
+            50% { transform: translateY(-6px) scale(1.08); }
+        }
+        .crop-ready {
+            animation: bounceCrop 1.2s ease-in-out infinite;
+        }
+        /* Custom tactile buttons */
+        .btn-tactile {
+            transition: all 0.1s ease;
+        }
+        .btn-tactile:active {
+            transform: translateY(3px);
+        }
+        .modal-backdrop {
+            backdrop-filter: blur(4px);
+            background-color: rgba(15, 23, 42, 0.55);
+        }
+        /* Progress bar stripes */
+        .progress-stripe {
+            background-image: linear-gradient(
+                45deg,
+                rgba(255, 255, 255, 0.25) 25%,
+                transparent 25%,
+                transparent 50%,
+                rgba(255, 255, 255, 0.25) 50%,
+                rgba(255, 255, 255, 0.25) 75%,
+                transparent 75%,
+                transparent
+            );
+            background-size: 1rem 1rem;
+        }
+    </style>
+</head>
+<body class="text-slate-800 flex flex-col items-center p-3 sm:p-6">
+
+    <!-- Header / Resource Bar -->
+    <header class="w-full max-w-4xl bg-white/90 backdrop-blur rounded-3xl shadow-xl p-3 sm:p-4 mb-5 border-b-4 border-emerald-500 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+            <div class="w-12 h-12 rounded-2xl bg-emerald-500 text-white flex items-center justify-center text-2xl shadow-md">
+                🌾
+            </div>
+            <div>
+                <h1 class="font-game text-xl sm:text-2xl font-bold text-emerald-800 leading-tight">AMC 8 Harvest</h1>
+                <p class="text-xs sm:text-sm text-slate-500 font-medium">Solve math • Grow crops • Master the test</p>
+            </div>
+        </div>
+
+        <!-- Live Stats -->
+        <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+            <div class="bg-amber-50 border-2 border-amber-300 rounded-2xl px-3 py-1.5 flex items-center gap-2 shadow-sm">
+                <span class="text-lg">🪙</span>
+                <span id="coin-display" class="font-game font-bold text-amber-700 text-base sm:text-lg">25</span>
+            </div>
+            <div class="bg-sky-50 border-2 border-sky-300 rounded-2xl px-3 py-1.5 flex items-center gap-2 shadow-sm" title="Accuracy">
+                <span class="text-lg">🎯</span>
+                <span id="accuracy-display" class="font-game font-bold text-sky-700 text-base sm:text-lg">--%</span>
+            </div>
+            <div class="bg-orange-50 border-2 border-orange-300 rounded-2xl px-3 py-1.5 flex items-center gap-2 shadow-sm" title="Current Streak">
+                <span class="text-lg">🔥</span>
+                <span id="streak-display" class="font-game font-bold text-orange-600 text-base sm:text-lg">0</span>
+            </div>
+            <button id="sound-toggle" class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 border-2 border-slate-300 text-lg transition" title="Toggle Sound">
+                🔊
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Game Container -->
+    <main class="w-full max-w-4xl grid grid-cols-1 lg:grid-cols-3 gap-5">
+
+        <!-- Left / Center: Farm Grid -->
+        <section class="lg:col-span-2 bg-emerald-100/80 border-4 border-emerald-400 rounded-3xl p-4 sm:p-6 shadow-xl flex flex-col">
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="font-game text-lg sm:text-xl font-bold text-emerald-900 flex items-center gap-2">
+                    <span>🏡</span> Your Farm Field
+                </h2>
+                <span id="active-tool-badge" class="text-xs sm:text-sm font-bold px-3 py-1 rounded-full bg-white text-emerald-700 border border-emerald-300 shadow-sm">
+                    Selected: 🥕 Carrot
+                </span>
+            </div>
+
+            <!-- 3x3 Farm Plots Grid -->
+            <div id="farm-grid" class="grid grid-cols-3 gap-3 sm:gap-5 flex-1">
+                <!-- Plots dynamically generated by JS -->
+            </div>
+
+            <div class="mt-5 flex flex-wrap items-center justify-center gap-3">
+                <button id="practice-btn" class="btn-tactile font-game bg-indigo-500 hover:bg-indigo-600 text-white font-bold px-5 py-2.5 rounded-2xl shadow-[0_4px_0_#3730a3] flex items-center gap-2">
+                    <span>📚</span> Study Bonus Quiz (+15 🪙)
+                </button>
+                <button id="fertilize-all-btn" class="btn-tactile font-game bg-amber-500 hover:bg-amber-600 text-white font-bold px-5 py-2.5 rounded-2xl shadow-[0_4px_0_#b45309] flex items-center gap-2">
+                    <span>⚡</span> Fast-Grow Quiz (Speed Boost)
+                </button>
+            </div>
+        </section>
+
+        <!-- Right: Seed Shop & Study Guide -->
+        <aside class="flex flex-col gap-5">
+            <!-- Seed Shop -->
+            <div class="bg-white/95 border-4 border-amber-300 rounded-3xl p-4 shadow-xl">
+                <h2 class="font-game text-lg font-bold text-amber-800 mb-3 flex items-center gap-2">
+                    <span>🏪</span> Seed Market
+                </h2>
+                <div id="seed-shop" class="flex flex-col gap-2.5">
+                    <!-- Seeds generated by JS -->
+                </div>
+            </div>
+
+            <!-- Topic Mastery Card -->
+            <div class="bg-white/95 border-4 border-sky-300 rounded-3xl p-4 shadow-xl">
+                <h2 class="font-game text-lg font-bold text-sky-800 mb-3 flex items-center gap-2">
+                    <span>📊</span> Topic Mastery
+                </h2>
+                <div id="topic-stats" class="flex flex-col gap-2 text-sm">
+                    <!-- Populated by JS -->
+                </div>
+            </div>
+        </aside>
+    </main>
+
+    <!-- Toast Notification Container (replaces alert()) -->
+    <div id="toast-container" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 items-center pointer-events-none w-[90%] max-w-md"></div>
+
+    <!-- AMC 8 Quiz Modal -->
+    <div id="quiz-modal" class="fixed inset-0 z-40 hidden items-center justify-center p-4 modal-backdrop">
+        <div class="bg-white w-full max-w-xl rounded-3xl shadow-2xl border-4 border-indigo-400 overflow-hidden transform transition-all">
+            <!-- Modal Header -->
+            <div class="bg-indigo-600 text-white px-5 py-3 flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <span class="text-xl">🧠</span>
+                    <span id="quiz-topic-badge" class="font-game font-bold text-sm uppercase tracking-wider bg-indigo-800/70 px-3 py-1 rounded-full">Number Theory</span>
+                </div>
+                <span id="quiz-purpose-badge" class="text-xs font-semibold bg-amber-400 text-amber-950 px-2.5 py-1 rounded-full">Harvest Bonus</span>
+            </div>
+
+            <!-- Question Body -->
+            <div class="p-5 sm:p-6">
+                <p id="quiz-question" class="text-base sm:text-lg font-semibold text-slate-800 leading-relaxed mb-5">
+                    Loading AMC 8 question...
+                </p>
+
+                <!-- Choices Grid -->
+                <div id="quiz-choices" class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
+                    <!-- Choice buttons injected by JS -->
+                </div>
+
+                <!-- Feedback & Explanation Box -->
+                <div id="quiz-feedback" class="hidden rounded-2xl p-4 border-2 mb-4">
+                    <div id="quiz-feedback-title" class="font-game font-bold text-base mb-1"></div>
+                    <p id="quiz-explanation" class="text-sm text-slate-700 leading-relaxed"></p>
+                </div>
+
+                <!-- Action Button -->
+                <div class="flex justify-end">
+                    <button id="quiz-continue-btn" class="hidden btn-tactile font-game bg-emerald-500 hover:bg-emerald-600 text-white font-bold px-6 py-2.5 rounded-2xl shadow-[0_4px_0_#047857]">
+                        Continue Farming →
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /* =========================================================
+           SOUND ENGINE (Tone.js Procedural Audio)
+           ========================================================= */
+        let soundEnabled = true;
+        let synth = null;
+
+        function ensureAudio() {
+            if (!soundEnabled) return false;
+            try {
+                if (Tone.context.state !== 'running') {
+                    Tone.start();
+                }
+                if (!synth) {
+                    synth = new Tone.PolySynth(Tone.Synth).toDestination();
+                    synth.volume.value = -8;
+                }
+                return true;
+            } catch (e) {
+                return false;
+            }
+        }
+
+        function playSound(type) {
+            if (!ensureAudio()) return;
+            const now = Tone.now();
+            if (type === 'plant') {
+                synth.triggerAttackRelease('C4', '16n', now);
+                synth.triggerAttackRelease('E4', '16n', now + 0.06);
+            } else if (type === 'harvest') {
+                synth.triggerAttackRelease('E5', '16n', now);
+                synth.triggerAttackRelease('G5', '16n', now + 0.07);
+                synth.triggerAttackRelease('C6', '8n', now + 0.14);
+            } else if (type === 'correct') {
+                synth.triggerAttackRelease(['C5', 'E5', 'G5'], '8n', now);
+            } else if (type === 'wrong') {
+                synth.triggerAttackRelease(['D3', 'C3'], '8n', now);
+            } else if (type === 'boost') {
+                synth.triggerAttackRelease('G4', '16n', now);
+                synth.triggerAttackRelease('B4', '16n', now + 0.05);
+                synth.triggerAttackRelease('D5', '16n', now + 0.10);
+                synth.triggerAttackRelease('G5', '8n', now + 0.15);
+            }
+        }
+
+        /* =========================================================
+           AMC 8 QUESTION BANK (Style & Difficulty Match)
+           ========================================================= */
+        const QUESTION_BANK = [
+            {
+                topic: "Algebra",
+                q: "Maya has 3 times as many apples as oranges. If she has 24 pieces of fruit in total, how many apples does she have?",
+                choices: ["6", "12", "18", "20", "21"],
+                answer: 2,
+                exp: "Let oranges = x. Then apples = 3x. Together x + 3x = 4x = 24, so x = 6 oranges and 3(6) = 18 apples."
+            },
+            {
+                topic: "Number Theory",
+                q: "What is the units digit of 7⁴ + 3²?",
+                choices: ["0", "2", "4", "6", "8"],
+                answer: 0,
+                exp: "Powers of 7 cycle units digits: 7, 9, 3, 1. So 7⁴ ends in 1. Since 3² = 9, the sum ends in 1 + 9 = 10, so the units digit is 0."
+            },
+            {
+                topic: "Geometry",
+                q: "A rectangle has a perimeter of 30 cm and a length that is twice its width. What is its area in square cm?",
+                choices: ["25", "40", "50", "60", "100"],
+                answer: 2,
+                exp: "Perimeter = 2(L + W) = 30, so L + W = 15. With L = 2W, we get 3W = 15 → W = 5 and L = 10. Area = 10 × 5 = 50."
+            },
+            {
+                topic: "Combinatorics",
+                q: "How many different 2-digit numbers can be formed using the digits 1, 2, 3, and 4 if digits cannot be repeated?",
+                choices: ["6", "8", "12", "16", "24"],
+                answer: 2,
+                exp: "There are 4 choices for the tens digit and 3 remaining choices for the units digit. 4 × 3 = 12 numbers."
+            },
+            {
+                topic: "Number Theory",
+                q: "What is the smallest positive integer that is divisible by 4, 6, and 9?",
+                choices: ["18", "24", "36", "48", "72"],
+                answer: 2,
+                exp: "We want LCM(4, 6, 9). Prime factorizations: 4=2², 6=2×3, 9=3². LCM = 2² × 3² = 4 × 9 = 36."
+            },
+            {
+                topic: "Algebra",
+                q: "The average (mean) of five numbers is 14. If four of the numbers are 10, 12, 15, and 18, what is the fifth number?",
+                choices: ["13", "14", "15", "16", "17"],
+                answer: 2,
+                exp: "The total sum must be 5 × 14 = 70. The sum of the four known numbers is 10+12+15+18 = 55. So the fifth number is 70 - 55 = 15."
+            },
+            {
+                topic: "Geometry",
+                q: "Two angles of a triangle measure 35° and 75°. What is the measure of the third angle?",
+                choices: ["50°", "60°", "70°", "80°", "90°"],
+                answer: 2,
+                exp: "The interior angles of a triangle always sum to 180°. Third angle = 180° - (35° + 75°) = 180° - 110° = 70°."
+            },
+            {
+                topic: "Combinatorics",
+                q: "A bag contains 3 red marbles, 4 blue marbles, and 5 green marbles. If you pick one marble at random, what is the probability it is NOT blue?",
+                choices: ["1/3", "1/2", "2/3", "3/4", "5/12"],
+                answer: 2,
+                exp: "Total marbles = 3 + 4 + 5 = 12. Not blue = 3 + 5 = 8 marbles. Probability = 8/12 = 2/3."
+            },
+            {
+                topic: "Number Theory",
+                q: "How many prime numbers are strictly between 10 and 30?",
+                choices: ["4", "5", "6", "7", "8"],
+                answer: 2,
+                exp: "The primes between 10 and 30 are: 11, 13, 17, 19, 23, and 29. That is 6 prime numbers."
+            },
+            {
+                topic: "Algebra",
+                q: "A shirt originally costs $40. It is on sale for 25% off. What is the sale price?",
+                choices: ["$10", "$20", "$25", "$30", "$35"],
+                answer: 3,
+                exp: "25% of $40 is 1/4 × 40 = $10 off. So the sale price is $40 - $10 = $30."
+            },
+            {
+                topic: "Geometry",
+                q: "What is the area of a triangle with a base of 10 cm and a height of 7 cm?",
+                choices: ["17", "30", "35", "70", "140"],
+                answer: 2,
+                exp: "Area = (1/2) × base × height = (1/2) × 10 × 7 = 35 sq cm."
+            },
+            {
+                topic: "Combinatorics",
+                q: "If 5 friends each shake hands with every other friend exactly once, how many total handshakes occur?",
+                choices: ["8", "10", "12", "15", "20"],
+                answer: 1,
+                exp: "Each of the 5 friends shakes 4 hands, and dividing by 2 avoids double-counting: (5 × 4) / 2 = 10 handshakes."
+            },
+            {
+                topic: "Number Theory",
+                q: "What is the value of 1 + 2 + 3 + ... + 19 + 20?",
+                choices: ["190", "200", "210", "220", "240"],
+                answer: 2,
+                exp: "Using Gauss's formula n(n+1)/2: 20 × 21 / 2 = 10 × 21 = 210."
+            },
+            {
+                topic: "Algebra",
+                q: "A train travels 120 miles in 2 hours. At the same constant speed, how many miles will it travel in 3.5 hours?",
+                choices: ["180", "195", "200", "210", "240"],
+                answer: 3,
+                exp: "Speed = 120 / 2 = 60 mph. Distance in 3.5 hours = 60 × 3.5 = 210 miles."
+            },
+            {
+                topic: "Geometry",
+                q: "A cube has a total surface area of 54 square inches. What is the volume of the cube in cubic inches?",
+                choices: ["9", "18", "27", "36", "81"],
+                answer: 2,
+                exp: "A cube has 6 identical square faces. Each face has area 54 / 6 = 9 sq in, so side length s = 3. Volume = 3³ = 27."
+            }
+        ];
+
+        /* =========================================================
+           CROPS & GAME STATE
+           ========================================================= */
+        const CROPS = {
+            carrot: { id: 'carrot', name: 'Carrot', emoji: '🥕', cost: 5, sell: 12, growSec: 8, color: 'orange' },
+            corn: { id: 'corn', name: 'Golden Corn', emoji: '🌽', cost: 12, sell: 28, growSec: 15, color: 'yellow' },
+            strawberry: { id: 'strawberry', name: 'Berry', emoji: '🍓', cost: 22, sell: 50, growSec: 22, color: 'rose' },
+            pumpkin: { id: 'pumpkin', name: 'Pumpkin', emoji: '🎃', cost: 35, sell: 85, growSec: 32, color: 'amber' }
+        };
+
+        const state = {
+            coins: 25,
+            selectedSeed: 'carrot',
+            streak: 0,
+            correct: 0,
+            attempted: 0,
+            topics: {
+                'Algebra': { c: 0, t: 0 },
+                'Number Theory': { c: 0, t: 0 },
+                'Geometry': { c: 0, t: 0 },
+                'Combinatorics': { c: 0, t: 0 }
+            },
+            plots: Array.from({ length: 9 }, () => ({ crop: null, plantedAt: 0, duration: 0 })),
+            currentQuizCallback: null,
+            activeQuestion: null,
+            quizLocked: false
+        };
+
+        /* =========================================================
+           UI RENDERING & UPDATES
+           ========================================================= */
+        function showToast(msg, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const colors = {
+                success: 'bg-emerald-600 text-white border-emerald-400',
+                error: 'bg-rose-600 text-white border-rose-400',
+                info: 'bg-slate-800 text-white border-slate-600',
+                gold: 'bg-amber-500 text-amber-950 border-amber-300'
+            };
+            const el = document.createElement('div');
+            el.className = `px-4 py-2.5 rounded-2xl shadow-xl border-2 font-semibold text-sm text-center transition-all duration-300 ${colors[type] || colors.info}`;
+            el.textContent = msg;
+            container.appendChild(el);
+            setTimeout(() => {
+                el.style.opacity = '0';
+                el.style.transform = 'translateY(10px)';
+                setTimeout(() => el.remove(), 300);
+            }, 2600);
+        }
+
+        function updateHeader() {
+            document.getElementById('coin-display').textContent = state.coins;
+            document.getElementById('streak-display').textContent = state.streak;
+            const acc = state.attempted === 0 ? '--%' : Math.round((state.correct / state.attempted) * 100) + '%';
+            document.getElementById('accuracy-display').textContent = acc;
+            const c = CROPS[state.selectedSeed];
+            document.getElementById('active-tool-badge').textContent = `Selected: ${c.emoji} ${c.name}`;
+        }
+
+        function renderShop() {
+            const shop = document.getElementById('seed-shop');
+            shop.innerHTML = '';
+            Object.values(CROPS).forEach(crop => {
+                const isSelected = state.selectedSeed === crop.id;
+                const btn = document.createElement('button');
+                btn.className = `w-full flex items-center justify-between p-2.5 rounded-2xl border-2 transition-all text-left ${
+                    isSelected
+                        ? 'bg-emerald-50 border-emerald-500 ring-2 ring-emerald-200'
+                        : 'bg-slate-50 border-slate-200 hover:border-amber-300'
+                }`;
+                btn.innerHTML = `
+                    <div class="flex items-center gap-2.5">
+                        <span class="text-2xl">${crop.emoji}</span>
+                        <div>
+                            <div class="font-game font-bold text-slate-800 text-sm">${crop.name}</div>
+                            <div class="text-xs text-slate-500">⏱ ${crop.growSec}s • Sells for ${crop.sell}🪙</div>
+                        </div>
+                    </div>
+                    <span class="font-game font-bold text-xs px-2.5 py-1 rounded-xl ${state.coins >= crop.cost ? 'bg-amber-100 text-amber-800' : 'bg-slate-200 text-slate-500'}">
+                        ${crop.cost}🪙
+                    </span>
+                `;
+                btn.onclick = () => {
+                    state.selectedSeed = crop.id;
+                    updateHeader();
+                    renderShop();
+                };
+                shop.appendChild(btn);
+            });
+        }
+
+        function renderTopicStats() {
+            const container = document.getElementById('topic-stats');
+            container.innerHTML = '';
+            Object.entries(state.topics).forEach(([topic, data]) => {
+                const pct = data.t === 0 ? 0 : Math.round((data.c / data.t) * 100);
+                const row = document.createElement('div');
+                row.innerHTML = `
+                    <div class="flex justify-between text-xs font-semibold text-slate-700 mb-1">
+                        <span>${topic}</span>
+                        <span>${data.c}/${data.t} (${data.t === 0 ? '-' : pct + '%'})</span>
+                    </div>
+                    <div class="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">
+                        <div class="h-full bg-sky-500 transition-all duration-500" style="width: ${pct}%"></div>
+                    </div>
+                `;
+                container.appendChild(row);
+            });
+        }
+
+        function renderFarm() {
+            const grid = document.getElementById('farm-grid');
+            if (grid.children.length === 0) {
+                state.plots.forEach((_, idx) => {
+                    const plotEl = document.createElement('button');
+                    plotEl.id = `plot-${idx}`;
+                    plotEl.className = 'farm-plot relative aspect-square rounded-2xl flex flex-col items-center justify-center p-2 cursor-pointer';
+                    plotEl.onclick = () => handlePlotClick(idx);
+                    grid.appendChild(plotEl);
+                });
+            }
+
+            const now = Date.now();
+            state.plots.forEach((plot, idx) => {
+                const el = document.getElementById(`plot-${idx}`);
+                if (!plot.crop) {
+                    el.classList.remove('ready');
+                    el.innerHTML = `
+                        <span class="text-white/30 text-2xl sm:text-3xl font-bold">+</span>
+                        <span class="text-[10px] sm:text-xs text-amber-100/70 font-semibold mt-1">Plant</span>
+                    `;
+                    return;
+                }
+
+                const cropInfo = CROPS[plot.crop];
+                const elapsed = (now - plot.plantedAt) / 1000;
+                const progress = Math.min(1, elapsed / plot.duration);
+                const remaining = Math.max(0, Math.ceil(plot.duration - elapsed));
+
+                if (progress >= 1) {
+                    el.classList.add('ready');
+                    el.innerHTML = `
+                        <span class="text-4xl sm:text-5xl crop-ready drop-shadow-md">${cropInfo.emoji}</span>
+                        <span class="mt-1 text-[10px] sm:text-xs font-game font-bold bg-amber-300 text-amber-950 px-2 py-0.5 rounded-full shadow">
+                            HARVEST!
+                        </span>
+                    `;
+                } else {
+                    el.classList.remove('ready');
+                    const stageEmoji = progress < 0.35 ? '🌱' : progress < 0.75 ? '🌿' : cropInfo.emoji;
+                    const pct = Math.round(progress * 100);
+                    el.innerHTML = `
+                        <span class="text-3xl sm:text-4xl drop-shadow">${stageEmoji}</span>
+                        <div class="w-4/5 h-2 bg-black/40 rounded-full overflow-hidden mt-2">
+                            <div class="h-full bg-emerald-400 progress-stripe transition-all duration-300" style="width:${pct}%"></div>
+                        </div>
+                        <span class="text-[10px] sm:text-xs text-white font-bold mt-1">${remaining}s</span>
+                    `;
+                }
+            });
+        }
+
+        /* =========================================================
+           GAMEPLAY ACTIONS
+           ========================================================= */
+        function handlePlotClick(idx) {
+            const plot = state.plots[idx];
+            if (!plot.crop) {
+                const seed = CROPS[state.selectedSeed];
+                if (state.coins < seed.cost) {
+                    showToast(`Need ${seed.cost}🪙! Try the Study Bonus Quiz!`, 'error');
+                    return;
+                }
+                state.coins -= seed.cost;
+                plot.crop = seed.id;
+                plot.plantedAt = Date.now();
+                plot.duration = seed.growSec;
+                playSound('plant');
+                updateHeader();
+                renderShop();
+                renderFarm();
+            } else {
+                const elapsed = (Date.now() - plot.plantedAt) / 1000;
+                if (elapsed >= plot.duration) {
+                    const cropInfo = CROPS[plot.crop];
+                    openQuiz('Harvest Bonus (2× Coins!)', (isCorrect) => {
+                        const reward = isCorrect ? cropInfo.sell * 2 : cropInfo.sell;
+                        state.coins += reward;
+                        plot.crop = null;
+                        plot.plantedAt = 0;
+                        plot.duration = 0;
+                        playSound('harvest');
+                        showToast(
+                            isCorrect
+                                ? `🌟 Double Harvest! +${reward}🪙`
+                                : `Harvested ${cropInfo.emoji} for +${reward}🪙`,
+                            isCorrect ? 'gold' : 'info'
+                        );
+                        updateHeader();
+                        renderShop();
+                        renderFarm();
+                    });
+                } else {
+                    showToast('Crop is still growing! Use Fast-Grow Quiz to speed it up.', 'info');
+                }
+            }
+        }
+
+        /* =========================================================
+           QUIZ MODAL LOGIC
+           ========================================================= */
+        function openQuiz(purposeLabel, onComplete) {
+            const qObj = QUESTION_BANK[Math.floor(Math.random() * QUESTION_BANK.length)];
+            state.activeQuestion = qObj;
+            state.currentQuizCallback = onComplete;
+            state.quizLocked = false;
+
+            document.getElementById('quiz-topic-badge').textContent = qObj.topic;
+            document.getElementById('quiz-purpose-badge').textContent = purposeLabel;
+            document.getElementById('quiz-question').textContent = qObj.q;
+
+            const choicesEl = document.getElementById('quiz-choices');
+            choicesEl.innerHTML = '';
+            const letters = ['A', 'B', 'C', 'D', 'E'];
+
+            qObj.choices.forEach((choiceText, i) => {
+                const btn = document.createElement('button');
+                btn.className = 'w-full text-left p-3 rounded-2xl border-2 border-slate-200 bg-slate-50 hover:bg-indigo-50 hover:border-indigo-400 font-semibold text-slate-800 transition-all flex items-center gap-3';
+                btn.innerHTML = `
+                    <span class="w-8 h-8 rounded-xl bg-white border-2 border-slate-300 flex items-center justify-center font-game font-bold text-indigo-700 shrink-0">
+                        ${letters[i]}
+                    </span>
+                    <span>${choiceText}</span>
+                `;
+                btn.onclick = () => submitAnswer(i, btn);
+                choicesEl.appendChild(btn);
+            });
+
+            document.getElementById('quiz-feedback').classList.add('hidden');
+            document.getElementById('quiz-continue-btn').classList.add('hidden');
+
+            const modal = document.getElementById('quiz-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function submitAnswer(chosenIdx, clickedBtn) {
+            if (state.quizLocked) return;
+            state.quizLocked = true;
+
+            const qObj = state.activeQuestion;
+            const isCorrect = chosenIdx === qObj.answer;
+
+            // Update stats
+            state.attempted++;
+            state.topics[qObj.topic].t++;
+            if (isCorrect) {
+                state.correct++;
+                state.streak++;
+                state.topics[qObj.topic].c++;
+                playSound('correct');
+            } else {
+                state.streak = 0;
+                playSound('wrong');
+            }
+
+            // Style buttons
+            const allBtns = document.getElementById('quiz-choices').children;
+            Array.from(allBtns).forEach((b, idx) => {
+                b.disabled = true;
+                if (idx === qObj.answer) {
+                    b.className = 'w-full text-left p-3 rounded-2xl border-2 border-emerald-500 bg-emerald-100 font-bold text-emerald-900 flex items-center gap-3';
+                } else if (idx === chosenIdx && !isCorrect) {
+                    b.className = 'w-full text-left p-3 rounded-2xl border-2 border-rose-500 bg-rose-100 font-semibold text-rose-900 flex items-center gap-3';
+                } else {
+                    b.classList.add('opacity-60');
+                }
+            });
+
+            // Show explanation
+            const fb = document.getElementById('quiz-feedback');
+            const fbTitle = document.getElementById('quiz-feedback-title');
+            const fbExp = document.getElementById('quiz-explanation');
+            fb.classList.remove('hidden');
+            if (isCorrect) {
+                fb.className = 'rounded-2xl p-4 border-2 mb-4 bg-emerald-50 border-emerald-300';
+                fbTitle.className = 'font-game font-bold text-base mb-1 text-emerald-700';
+                fbTitle.textContent = '🎉 Correct! Great AMC 8 thinking!';
+            } else {
+                fb.className = 'rounded-2xl p-4 border-2 mb-4 bg-rose-50 border-rose-300';
+                fbTitle.className = 'font-game font-bold text-base mb-1 text-rose-700';
+                fbTitle.textContent = 'Not quite — check the solution below:';
+            }
+            fbExp.textContent = qObj.exp;
+
+            const contBtn = document.getElementById('quiz-continue-btn');
+            contBtn.classList.remove('hidden');
+            contBtn.onclick = () => {
+                const modal = document.getElementById('quiz-modal');
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+                if (state.currentQuizCallback) {
+                    const cb = state.currentQuizCallback;
+                    state.currentQuizCallback = null;
+                    cb(isCorrect);
+                }
+                updateHeader();
+                renderTopicStats();
+            };
+
+            updateHeader();
+            renderTopicStats();
+        }
+
+        /* =========================================================
+           INITIALIZATION & EVENT LISTENERS
+           ========================================================= */
+        document.getElementById('practice-btn').onclick = () => {
+            openQuiz('Study Bonus (+15 🪙)', (isCorrect) => {
+                if (isCorrect) {
+                    state.coins += 15;
+                    showToast('Awesome! Earned +15🪙 for studying!', 'gold');
+                } else {
+                    state.coins += 3;
+                    showToast('Good effort! +3🪙 participation bonus.', 'info');
+                }
+                updateHeader();
+                renderShop();
+            });
+        };
+
+        document.getElementById('fertilize-all-btn').onclick = () => {
+            const hasGrowing = state.plots.some(p => p.crop && (Date.now() - p.plantedAt) / 1000 < p.duration);
+            if (!hasGrowing) {
+                showToast('Plant a crop first to use Fast-Grow!', 'info');
+                return;
+            }
+            openQuiz('Fast-Grow Boost', (isCorrect) => {
+                if (isCorrect) {
+                    state.plots.forEach(p => {
+                        if (p.crop) {
+                            p.plantedAt -= p.duration * 1000 * 0.65;
+                        }
+                    });
+                    playSound('boost');
+                    showToast('⚡ All crops jumped forward 65%!', 'success');
+                    renderFarm();
+                } else {
+                    showToast('No boost this time—keep practicing!', 'error');
+                }
+            });
+        };
+
+        document.getElementById('sound-toggle').onclick = () => {
+            soundEnabled = !soundEnabled;
+            document.getElementById('sound-toggle').textContent = soundEnabled ? '🔊' : '🔇';
+        };
+
+        window.onload = () => {
+            updateHeader();
+            renderShop();
+            renderTopicStats();
+            renderFarm();
+            setInterval(renderFarm, 250);
+        };
+    </script>
+</body>
+</html>
